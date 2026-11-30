@@ -20,7 +20,7 @@
   const DERIVED = { machines: ['ditautt', 'lanhtt', 'vedukienn', 'danhgia'], mmtb_machines: [] };   // trigger machines_actual_sync tính lại khi cập nhật
   const isAdmin = () => window.__role === 'admin';
   const cryptoOn = () => typeof CRYPTO !== 'undefined' && !!CRYPTO.on;
-  const ready = t => cryptoOn() && TABLES.includes(t) && !!(window.SEAL && SEAL.on && SEAL.on[t]);
+  const ready = t => cryptoOn() && TABLES.includes(t) && !!(window.SEAL && SEAL.on && SEAL.on[t]) && !(SEAL.broken && SEAL.broken[t]);   // thiếu cột s_* (vd s_editor) → không chạy
   const nz = v => (v === undefined ? null : v);
   const J = v => JSON.stringify(v === undefined ? null : v);
   const G1 = /^g1:dk:[A-Za-z0-9+/=]+$/;
@@ -32,7 +32,7 @@
     if (!isAdmin()) throw refuse('not_admin');
     if (!ready(t)) throw refuse('not_ready');
   };
-  const dbCols = t => ['id', 'version', 'deleted_at', 'sec'].concat(SEAL.cols(t), SEAL.fields(t));
+  const dbCols = t => ['id', 'version', 'deleted_at', 'sec'].concat(SEAL.cols(t), SEAL.colFields(t));   // cột gốc chưa có trên máy chủ (SEAL.noCol, vd ed_phutrach trước migration 30) không đọc
 
   /* mã lý do → câu cho người dùng (2 ngôn ngữ); mã thô để cuối trong ngoặc */
   const WHY = () => ({

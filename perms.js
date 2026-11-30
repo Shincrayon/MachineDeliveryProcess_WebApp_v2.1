@@ -10,7 +10,7 @@
 (function () {
   const lang = () => { try { return localStorage.getItem('tdmv_lang') === 'vi' ? 'vi' : 'en'; } catch (e) { return 'en'; } };
   const T = (k, en, vi) => ({ k, en, vi });
-  const G = (k, en, vi, fields) => ({ k, en, vi, fields });
+  const G = (k, en, vi, fields, sys) => (sys ? { k, en, vi, fields, sys } : { k, en, vi, fields });
   const A = (k, en, vi, write) => ({ k, en, vi, write });
 
   /* nút ghi (chỉ editor) + nút chỉ đọc (viewer tick được), RIÊNG từng phân hệ (chỉ liệt kê nút thật sự có ở phân hệ đó). Khớp perm_has_action() (migration 28a); nút ghi khớp perm_can_write() (migration 22). 📂 Nạp Excel (import) không còn là nút tick: chỉ admin (khoá lạ).
@@ -70,7 +70,10 @@
         G('purchase', 'Purchase type', 'Hình thức mua', ['hinh_thuc_mua']),
         G('value', 'Value (unit price VND / USD, quote currency)', 'Giá trị (đơn giá VNĐ / USD, loại tiền báo giá)', ['vnd', 'usd', 'gia_tien_te']),
         G('person', 'Person in charge', 'Người phụ trách', ['phutrach']),
-        G('notes', 'Delay / installation notes', 'Giải trình / ghi chú lắp đặt', ['giaitrinh', 'ghichu_ld'])
+        G('notes', 'Delay / installation notes', 'Giải trình / ghi chú lắp đặt', ['giaitrinh', 'ghichu_ld']),
+        /* nhóm HỆ THỐNG (sys): Editor phụ trách (migration 30, cột niêm phong s_editor). Không có ô tick ở 👥, không nằm trong perms:
+           XEM theo nhóm person, SỬA chỉ admin (người khác do app tự gán tên chính họ khi lưu). Khớp perm_can_edit (28a): 'editor' → chỉ admin. */
+        G('editor', 'Editor in charge', 'Editor phụ trách', ['ed_phutrach'], { see: 'person' })
       ]
     }
   };
@@ -108,6 +111,8 @@
   const fieldGroup = {};   // mod -> { tên trường thật -> khoá nhóm }
   MODS.forEach(m => { fieldGroup[m] = {}; REG[m].groups.forEach(g => g.fields.forEach(f => { fieldGroup[m][f] = g.k; })); });
   const keys = (m, part) => REG[m][part].map(x => x.k);
+  const tickG = m => REG[m].groups.filter(g => !g.sys).map(g => g.k);                 // nhóm có ô tick (perms.view / edit)
+  const sysG = (m, k) => REG[m].groups.find(g => g.k === k && g.sys);
   const groupKey = (m, f) => REG[m].groups.some(g => g.k === f) ? f : fieldGroup[m][f];
 
   function build() {
@@ -116,7 +121,7 @@
     MODS.forEach(m => {
       const mp = isObj(src) && isObj(src[m]) ? src[m] : {};
       const e = { tabs: list(mp.tabs, keys(m, 'tabs')), actions: list(mp.actions, keys(m, 'actions')),
-                  view: list(mp.view, REG[m].groups.map(g => g.k)), edit: list(mp.edit, REG[m].groups.map(g => g.k)) };
+                  view: list(mp.view, tickG(m)), edit: list(mp.edit, tickG(m)) };
       if (role === 'viewer') {   // viewer: bỏ mọi sửa + mọi nút ghi
         e.edit = { all: false, set: new Set() };
         e.actions = { all: false, set: new Set([...e.actions.set].filter(k => !writeOf(m).includes(k))) };
@@ -151,13 +156,14 @@
     see(m, f) {
       if (!known(m)) return false;
       if (role === 'admin') return true;
-      const g = groupKey(m, f);
+      let g = groupKey(m, f); const s = g && sysG(m, g); if (s) g = s.sys.see;         // nhóm hệ thống: xem theo nhóm gốc
       return !!eff && !!g && (eff[m].view.set.has(g) || eff[m].edit.set.has(g));
     },
     edit(m, f) {
       if (!known(m)) return false;
       if (role === 'admin') return true;
       const g = groupKey(m, f);
+      if (g && sysG(m, g)) return false;                                                 // nhóm hệ thống: chỉ admin sửa
       return !!eff && !!g && eff[m].edit.set.has(g);
     },
     /* có quyền ghi vào phân hệ không (khớp perm_can_write ở máy chủ, chặt hơn một chút: bỏ qua khoá lạ) */

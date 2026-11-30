@@ -1089,6 +1089,9 @@ label:has(> .cb-src){position:relative}
 .pt-sub.w{color:var(--st-over)}
 /* Thương hiệu trên, NCC dòng nhỏ dưới (migrations/20261110_18) */
 .th-ncc{display:block;font-size:10.5px;font-weight:600;color:var(--muted)}
+/* ✎ Editor phụ trách: chữ mờ dưới Người phụ trách (migrations/20261128_30) */
+.ed-pt{display:block;font-size:10.5px;font-weight:400;color:var(--muted)}
+.ed-hint{display:block;font-size:10.5px;font-weight:400;color:var(--muted);margin-top:2px}
 /* ===== cửa sổ 👥 Quản lý người dùng (users_admin.js) ===== */
 .add-grid.ua-form{grid-template-columns:2fr 2fr 1.2fr auto;align-items:end;gap:10px;margin:4px 0 6px}
 .ua-msg{min-height:1.2em;font-size:13px;margin-bottom:8px}
@@ -1337,6 +1340,7 @@ label:has(> .cb-src){position:relative}
       <label class="full">Machine code<input id="f_mamay" type="text" readonly tabindex="-1" placeholder="Assigned automatically on save" style="opacity:.75;cursor:not-allowed"></label>
       <label class="full">Machine name *<input id="f_ten" class="req" type="text" placeholder="e.g. Bottle label remover 3 t/h"></label>
       <label>Person in charge<input id="f_pt" type="text"></label>
+      <label id="f_edL" class="pt-off">Editor in charge<select id="f_ed"></select><small id="f_edHint" class="ed-hint" hidden></small></label>
       <label>Quantity<input id="f_sl" type="number" value="1" min="1"></label>
       <label>Capacity<span class="cs-pair"><input id="f_csv" type="text" inputmode="decimal" placeholder="3000"><select id="f_csu"></select></span><input id="f_cs" type="hidden"><small id="f_csOld" class="cs-old" hidden></small></label>
       <label>Installation site<select id="f_nld"></select></label>
@@ -1429,7 +1433,7 @@ function permKeep(mod, row, old, canEd){
   return row;
 }
 /* ô form Thêm / Sửa Tiến độ → nhóm quyền (f_rate, radio f_cur, f_tot không có cột riêng: thuộc nhóm value qua #f_curRow / #f_tot) */
-const D_FORM = [['f_mamay','code'],['f_ten','name'],['f_pt','person'],['f_sl','qty'],['f_csv','capacity'],['f_nld','location'],['f_th','supplier'],['f_ncc','supplier'],
+const D_FORM = [['f_mamay','code'],['f_ten','name'],['f_pt','person'],['f_ed','editor'],['f_sl','qty'],['f_csv','capacity'],['f_nld','location'],['f_th','supplier'],['f_ncc','supplier'],
   ['f_xx','origin'],['f_ht','purchase'],['f_model','model'],['f_serial','model'],['f_curRow','value'],['f_vnd','value'],['f_usd','value'],['f_tot','value'],
   ['f_duyet','dates'],['f_dh','dates'],['f_ctu','dates'],['f_tutt','dates'],['f_xnct','dates'],['f_dt','dates'],['f_dttt','dates'],['f_lm','dates'],['f_lmtt','dates'],['f_vc','dates'],
   ['f_xxg','dates'],['f_ctm','dates'],['f_ntkh','dates'],['f_wd','dates'],['addCalc','dates'],['f_gt','notes']];
@@ -1448,6 +1452,13 @@ const hasPT = () => DATA.some(x=>x._pt);
 /* Thương hiệu (migrations/20261110_18). Chưa chạy migration: ô / cột tự ẩn, app chạy như cũ. */
 const hasTH = () => DATA.some(x=>x._th);
 const hasGT = () => DATA.some(x=>x._gt);
+/* ✎ Editor phụ trách (migrations/20261128_30, ed_phutrach mã hoá trong nhóm riêng editor / s_editor). Chưa chạy migration: ô / chữ mờ tự ẩn, không gửi trường. */
+const hasED = () => DATA.some(x=>x._ed);
+/* người không phải admin lưu máy (➕ / 📋 / ✏️ gửi duyệt / ⚡) → tự gán Họ tên của chính họ (app_users.ho_ten = window.__userName).
+   Chưa có Họ tên → '' = không gán (giữ giá trị cũ); không bao giờ dùng email. */
+const edSelf = () => !PERM.isAdmin() && hasED() ? String(window.__userName || '').trim() : '';
+/* chữ mờ "✎ <tên>" dưới Người phụ trách (Danh sách + chi tiết); x.ed_phutrach đã thoát HTML (clean) */
+const edSub = x => x._ed && x.ed_phutrach && dS('person') ? `<small class="ed-pt" title="${tr('Editor in charge','Editor phụ trách')}">✎ ${x.ed_phutrach}</small>` : '';
 /* Ngày NCC xác nhận chế tạo (migrations/20261128_29, cột thường ngay_xn_ct). Chưa chạy migration: ô ẩn, không gửi cột,
    ngày dự kiến về NM tính như cũ (cả quy tắc mốc tạm ứng TT cũng tắt) — app chạy y như trước. */
 const hasXN = () => DATA.some(x=>x._xn);
@@ -1924,6 +1935,7 @@ function updCalc(){
 function ptSync(){
   f_htL.classList.toggle('pt-off', !hasPT());
   f_thL.classList.toggle('pt-off', !hasTH());
+  f_edL.classList.toggle('pt-off', !hasED() || !PERM.isAdmin());     // ✎ chỉ admin chọn; người khác được tự gán khi lưu
   f_xnctL.classList.toggle('pt-off', !hasXN());
   const dom = f_ht.value==='domestic';
   ['f_dt','f_dttt','f_lm','f_lmtt'].forEach(id=>document.getElementById(id).closest('label').classList.toggle('pt-off', dom));
@@ -1987,6 +1999,28 @@ function siteFill(cur){
   if(cur && !rows.some(c=>c.code===curCo)) f_nld.add(new Option(cur + ' ' + tr('(not in the library)','(chưa có trong thư viện)'), cur));
   f_nld.value = cur;
 }
+/* ✎ ô chọn Editor phụ trách (chỉ admin): editor có Họ tên (UA.editors — đọc app_users, cache trong phiên); giá trị đang lưu không còn là editor
+   vẫn hiện "(không còn là editor)" để không mất; đọc lỗi → chỉ còn giá trị hiện tại + khoá ô (không đoán). Xong: f_ed.dataset.ready = '1'. */
+let ED_SEQ = 0;
+function edFill(cur){
+  cur = String(cur || '').trim();
+  const seq = ++ED_SEQ, opt = (v, t) => `<option value="${escH(v)}">${escH(t)}</option>`, none = opt('', tr('— None —','— Không —'));
+  const hint = t => { f_edHint.hidden = !t; f_edHint.textContent = t || ''; };
+  f_ed.dataset.ready = ''; f_ed.disabled = false; hint('');
+  f_ed.innerHTML = none + (cur ? opt(cur, cur) : ''); f_ed.value = cur;
+  if(!hasED() || !PERM.isAdmin() || !window.UA || !UA.editors){ f_ed.dataset.ready = '1'; return; }
+  UA.editors().then(r => {
+    if(seq !== ED_SEQ) return;
+    f_ed.innerHTML = none + r.names.map(n => opt(n, n)).join('')
+      + (cur && !r.names.includes(cur) ? opt(cur, cur + ' ' + tr('(no longer an editor)','(không còn là editor)')) : '');
+    f_ed.value = cur;
+    hint(r.noName ? tr(`${r.noName} editor(s) without a name are not listed — set the name in 👥`, `${r.noName} editor chưa có Họ tên nên không có trong danh sách — đặt Họ tên trong 👥`) : '');
+  }, () => {
+    if(seq !== ED_SEQ) return;
+    f_ed.innerHTML = cur ? opt(cur, cur) : none; f_ed.value = cur; f_ed.disabled = true;
+    hint(tr('Could not load the editor list — the current value is kept','Chưa đọc được danh sách editor — giữ giá trị hiện tại'));
+  }).finally(() => { if(seq === ED_SEQ) f_ed.dataset.ready = '1'; });
+}
 addGrid.addEventListener('input', updCalc);
 addGrid.addEventListener('change', updCalc);
 
@@ -2021,7 +2055,7 @@ let CLONE_SRC = null;
 function fillFromClone(x){
   resetAddForm();
   const set = (id, v) => { const el = document.getElementById(id); if(el) el.value = (v == null ? '' : v); };
-  set('f_ten', unescH(x.ten)); set('f_pt', unescH(x.phutrach)); set('f_sl', x.sl || 1); set('f_cs', unescH(x.congsuat));
+  set('f_ten', unescH(x.ten)); set('f_pt', unescH(x.phutrach)); set('f_sl', x.sl || 1); set('f_cs', unescH(x.congsuat)); edFill(unescH(x.ed_phutrach || ''));
   siteFill(unescH(x.noilapdat)); set('f_th', unescH(x.thuong_hieu)); set('f_ncc', unescH(x.ncc)); set('f_xx', unescH(x.xuatxu)); set('f_model', unescH(x.model));
   unitSet('f_vnd', x.vnd, x.sl); unitSet('f_usd', x.usd, x.sl); curLoad(x); setTimeout(priceTot);   // ô giá = đơn giá 1 set (tổng ÷ SL)
   set('f_ctu', x.ctu || 0); set('f_dt', x.ditaukh || 0); set('f_lm', x.lanhkh || 0); set('f_ctm', x.sonagyctm || 0);
@@ -2069,6 +2103,7 @@ async function submitAdd(){
     hinh_thuc_mua: val('f_ht'), thuong_hieu: val('f_th'), gia_tien_te: curMode()
   };
   if(hasXN()) m.ngay_xn_ct = val('f_xnct')||null;     // migration 29: chưa có cột thì không gửi
+  if(hasED() && PERM.isAdmin()) m.ed_phutrach = val('f_ed');   // migration 30: chỉ admin chọn; người khác do saveMachine tự gán
 
   /* lưu lên kho dữ liệu chung của app */
   const editing = window.__editId || null;
@@ -2094,7 +2129,7 @@ async function submitAdd(){
 function resetAddForm(){
   ['f_mamay','f_ten','f_pt','f_cs','f_th','f_ncc','f_xx','f_model','f_serial','f_vnd','f_usd','f_duyet','f_dh','f_tutt','f_xnct','f_xxg','f_ntkh','f_gt'].forEach(id=>document.getElementById(id).value='');
   ['f_vnd','f_usd'].forEach(id=>{ const el = document.getElementById(id); el.dataset.exact = ''; el.dataset.shown = ''; }); curLoad(null); priceTot();
-  siteFill(''); CB.clearHints();
+  siteFill(''); CB.clearHints(); edFill('');
   ['f_duyet','f_dh','f_tutt','f_xnct','f_xxg','f_ntkh'].forEach(id=>{ if(window.fpickers && window.fpickers[id]) window.fpickers[id].clear(); });
   ['f_ctu','f_dt','f_lm','f_ctm'].forEach(id=>document.getElementById(id).value='0');
   ['f_dttt','f_lmtt'].forEach(id=>document.getElementById(id).value='');     // trống = lấy theo KH
@@ -3400,7 +3435,7 @@ function render(){
     ${qw ? `<td class="qu-c" onclick="event.stopPropagation()"><input type="checkbox" class="qu-ck" data-id="${x._id}"${QU_SEL.has(x._id)?' checked':''} aria-label="${tr('Select for quick update','Chọn để cập nhật nhanh')}"><button type="button" class="qu-btn" title="${tr('⚡ Quick update','⚡ Cập nhật nhanh')}" onclick="quickEdit(${DATA.indexOf(x)})">⚡</button></td>` : ''}
     <td class="name" data-pd="name">${x.ten}${window.CR ? CR.badge('delivery', x._id) : ''}${alBy.get(x._id) ? `<small class="nm-alias" title="${escH(tr('Other names','Tên gọi khác'))}: ${escH(alBy.get(x._id))}">${escH(alBy.get(x._id))}</small>` : x.congsuat && dS('capacity')?`<small>${x.congsuat}</small>`:''}</td>
     <td data-pd="qty">${x.sl}</td><td data-pd="location">${x.noilapdat}</td><td data-pd="supplier">${thCell(x)}</td><td data-pd="origin">${ctT(x.xuatxu)}${dS('purchase') ? ptSub(x) : ''}</td>
-    <td data-pd="person">${x.phutrach||'—'}</td>
+    <td data-pd="person">${x.phutrach||'—'}${edSub(x)}</td>
     <td class="money" data-pd="value">${fmtM(x.vnd)} ₫${x.sl >= 2 && x.vnd ? `<small class="unit-p">${fmtM(x.vnd / x.sl)} ₫ / set</small>` : ''}</td>
     <td class="money" style="color:var(--sky)" data-pd="value">${fmtU(x.usd)}$${x.sl >= 2 && x.usd ? `<small class="unit-p">${fmtU(x.usd / x.sl)}$ / set</small>` : ''}</td>
     <td class="dt" data-pd="dates">${fmtD(x.dathang)}</td><td class="dt" data-pd="dates">${fmtD(x.vekh)}</td><td class="dt" data-pd="dates"><b>${fmtD(x.vedukienn)}</b>${x.vedukienn ? (x.venm_tt ? `<small class="nm-kind tt">${tr('Arrived at plant','Đã về NM')}</small>` : `<small class="nm-kind">${tr('Expected at plant','Dự kiến về NM')}</small>`) : ''}</td>
@@ -3505,7 +3540,7 @@ window.showDetail = i => {
       ig('code', tr('Machine code','Mã máy'), x.ma_may ? `<b>${T(x.ma_may)}</b>` + (x.venm_tt ? '' : `<br><small style="color:var(--st-over)">⚠ ${MC_LOST()}</small>`)
         : `<span style="color:var(--muted)">${x.venm_tt ? tr('Not assigned yet (admin: 🏷 Assign machine codes)','Chưa cấp (admin: 🏷 Cấp mã máy)') : tr('— assigned when the machine arrives at the plant','— cấp khi máy về NM')}</span>`),
       ig('name', tr('Machine name','Tên máy'), T(x.ten),'full'),
-      ig('person', tr('Person in charge','Người phụ trách'), T(x.phutrach)),
+      ig('person', tr('Person in charge','Người phụ trách'), T(x.phutrach) + edSub(x)),
       ig('qty', tr('Quantity','Số lượng'), N(x.sl)),
       ig('capacity', tr('Capacity','Công suất'), T(x.congsuat)),
       ig('location', tr('Installation site','Nơi lắp đặt'), T(x.noilapdat)),
@@ -3645,6 +3680,8 @@ document.querySelectorAll('.kpi').forEach(card=>{
 function escH(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function unescH(v){ return String(v==null?'':v).replace(/&quot;/g,'"').replace(/&gt;/g,'>').replace(/&lt;/g,'<').replace(/&amp;/g,'&'); }
 function dbErrText(e){
+  if(e && e.code==='seal_cols') return tr('The server is missing an encrypted-group column (e.g. s_editor). An admin needs to run <b>supabase/migrations/20261127_28a_group_columns.sql</b> again. Nothing was saved.',
+    'Máy chủ thiếu cột niêm phong theo nhóm (vd s_editor). Admin cần chạy lại file <b>supabase/migrations/20261127_28a_group_columns.sql</b>. Chưa ghi gì.');
   const c = e && e.code;
   if(c==='conflict') return tr('Someone else just edited or deleted this machine. Press <b>🔄 Refresh</b> to see the latest version, then try again.','Máy này vừa được người khác sửa hoặc xoá. Bấm <b>🔄 Làm mới</b> để xem bản mới nhất rồi làm lại.');
   // migration 27: máy chủ chỉ cho admin xoá / khôi phục / xoá hẳn máy (editor gửi yêu cầu xoá để admin duyệt)
@@ -3672,7 +3709,7 @@ const REC_LABEL = {ten:'Tên máy', phutrach:'Người phụ trách', sl:'Số l
   xuatxuong:'Xác nhận/dự kiến xuất xưởng', workingday:'Working day',
   tauchay_tt:'Ngày tàu chạy TT', capcang_tt:'Ngày cập cảng TT', venm_tt:'Ngày máy về NM TT',
   nghiemthu_kh:'Ngày nghiệm thu KH', lapdat_tt:'Ngày bắt đầu lắp đặt TT', chaythu_tt:'Ngày chạy thử TT', nghiemthu_tt:'Ngày nghiệm thu TT',
-  ghichu_ld:'Ghi chú lắp đặt', ma_may:'Mã máy', sysid:'ID hệ thống'};
+  ghichu_ld:'Ghi chú lắp đặt', ma_may:'Mã máy', sysid:'ID hệ thống', ed_phutrach:'Editor phụ trách'};
 /* nhãn hiển thị khi chọn tiếng Anh; REC_LABEL ở trên giữ tiếng Việt vì là tên cột Excel */
 const REC_LABEL_EN = {ten:'Machine name', phutrach:'Person in charge', sl:'Quantity', congsuat:'Capacity', noilapdat:'Installation site',
   hinh_thuc_mua:'Purchase type', ncc:'Supplier', thuong_hieu:'Brand', xuatxu:'Origin', model:'Model', serial:'Serial number', vnd:'Total value (VND)', usd:'Total value (USD)', duyet:'Proposal approval date',
@@ -3682,7 +3719,7 @@ const REC_LABEL_EN = {ten:'Machine name', phutrach:'Person in charge', sl:'Quant
   xuatxuong:'Confirmed/expected ex-works', workingday:'Working day',
   tauchay_tt:'Vessel departure, actual', capcang_tt:'Port arrival, actual', venm_tt:'Arrival at plant, actual',
   nghiemthu_kh:'Commissioning, plan', lapdat_tt:'Installation start, actual', chaythu_tt:'Test run, actual', nghiemthu_tt:'Commissioning, actual',
-  ghichu_ld:'Installation note', ma_may:'Machine code', sysid:'System ID'};
+  ghichu_ld:'Installation note', ma_may:'Machine code', sysid:'System ID', ed_phutrach:'Editor in charge'};
 /* ngày thực tế nhập qua ⚡ Cập nhật nhanh (migrations/20261030_04): KHÔNG nằm trong REC_KEYS
    để form Sửa đầy đủ (toRow) không ghi đè chúng; trigger machines_actual_trg tính ditautt / lanhtt / vedukienn từ đây */
 const ACT_KEYS = ['tauchay_tt','capcang_tt','venm_tt'];
@@ -3745,6 +3782,8 @@ async function saveMachine(m, editId, out){
     m = permKeep('delivery', Object.assign({}, m), old, dEdRow);
     ['hinh_thuc_mua','gia_tien_te'].forEach(k=>{ if(!dE(k)) delete m[k]; });
   }
+  // ✎ Editor phụ trách (migration 30): người không phải admin luôn tự gán Họ tên của mình — hệ thống gán, không qua permKeep; chưa có Họ tên → không gửi (giữ cũ)
+  if(hasED() && !PERM.isAdmin()){ const me = edSelf(); if(me) m.ed_phutrach = me; else delete m.ed_phutrach; }
   // hàng chờ duyệt (migration 26, change_req.js): editor gửi yêu cầu thay vì ghi. Chờ CR dò bảng xong rồi mới quyết định (không lưu thẳng chỉ vì chưa tải xong).
   // before = giá trị hiện tại cùng các khoá; before + payload cùng chuẩn hoá như toRow (dvNorm) để cũ → mới không có dòng (trống) → 0 giả
   if(window.CR && !PERM.isAdmin()) await CR.loaded;
@@ -3763,6 +3802,8 @@ async function saveMachine(m, editId, out){
   if(ntkh || (cur && cur.nghiemthu_kh)) r0.nghiemthu_kh = ntkh;
   if(cur && cur.ghichu_ld) r0.ghichu_ld = unescH(cur.ghichu_ld);
   if(hasTH()) r0.thuong_hieu = m.thuong_hieu==null ? (cur ? unescH(cur.thuong_hieu||'') : '') : String(m.thuong_hieu);
+  // migration 30: luôn gửi (dạng sec ghi lại cả gói — thiếu là mất); không có trong bản ghi → giữ giá trị đang có
+  if(hasED()) r0.ed_phutrach = (m.ed_phutrach==null ? (cur ? unescH(cur.ed_phutrach||'') : '') : String(m.ed_phutrach).trim()) || null;
   if(hasPT() && m.hinh_thuc_mua){ r0.hinh_thuc_mua = m.hinh_thuc_mua; r0.hinh_thuc_can_xn = false; }   // lưu qua form = đã xác nhận
   if(hasGT() && m.gia_tien_te) r0.gia_tien_te = m.gia_tien_te;          // migration 21: báo giá theo VND / USD
   if(hasXN() && 'ngay_xn_ct' in m) r0.ngay_xn_ct = /^\d{4}-\d{2}-\d{2}$/.test(m.ngay_xn_ct||'') ? m.ngay_xn_ct : null;   // migration 29: cột thường, không mã hoá
@@ -3982,15 +4023,20 @@ function quAskLd(items, go){
 }
 async function quSaveOne(x,ch){
   const sb = window.__sb; if(!sb) throw {code:'nodb'};
+  // ✎ người không phải admin lưu ⚡ → tự gán Editor phụ trách = Họ tên của họ (nhóm editor: SEAL bật chỉ gửi s_editor, không đụng s_person). Đã đúng tên → không gửi;
+  // dòng 🔒 không gán (để ngày vẫn lưu được như trước)
+  const me = edSelf();
+  if(me && Object.keys(ch).length && unescH(x.ed_phutrach||'') !== me && !(CRYPTO.on && (x.ten==='🔒' || x._locked))) ch = Object.assign({}, ch, { ed_phutrach: me });
+  const TXT = QU_TEXT.concat(['ed_phutrach']);       // trường chữ mã hoá
   const upd = {};
-  Object.keys(ch).forEach(k=>{ if(!QU_TEXT.includes(k)) upd[k] = ch[k]; });
+  Object.keys(ch).forEach(k=>{ if(!TXT.includes(k)) upd[k] = ch[k]; });
   const pl = quPlan(x, ch);
   Object.assign(upd, pl);                     // đổi ngày đặt hàng -> vekh + danhgia (trigger vẫn tính phần ngày thực tế)
   if('hinh_thuc_mua' in ch) upd.hinh_thuc_can_xn = false;
   Object.assign(upd, quShip(x, ch, pl.vekh)); // đổi xuất xưởng khi chưa có ngày thực tế phía sau -> vedukienn + danhgia
-  const txt = QU_TEXT.filter(k=>k in ch);
+  const txt = TXT.filter(k=>k in ch);
   if(txt.length){
-    // giải trình / ghi chú lắp đặt là trường nhạy cảm
+    // giải trình / ghi chú lắp đặt / editor phụ trách là trường nhạy cảm
     if(CRYPTO.on && (x.ten==='🔒' || x._locked)) throw {code:'locked'};
     if(CRYPTO.on && SEAL.on.machines){
       // dạng nhóm: chỉ gửi trường chữ vừa sửa → __seal chỉ niêm phong nhóm "notes" (dòng còn sec cũ: đủ nhóm + sec null); ngày không đụng cột mã hoá
@@ -4618,6 +4664,7 @@ async function importMachines(data, known){
     if(m.model===undefined) m.model = unescH(old.model);
     if(m.serial===undefined) m.serial = unescH(old.serial);
     if(m.thuong_hieu===undefined) m.thuong_hieu = unescH(old.thuong_hieu||'');
+    if(hasED()) m.ed_phutrach = unescH(old.ed_phutrach||'');     // migration 30: file không có cột → giữ (mã hoá lại cùng gói)
     ACT_KEYS.concat(LD_KEYS).forEach(k=>{ if(m[k]===undefined) m[k] = k==='ghichu_ld' ? unescH(old[k]||'') : old[k]; });
     // ô Hình thức mua trống / không nhận ra: giữ nguyên. Đổi sang giá trị khác: coi như đã xác nhận
     if(!m.hinh_thuc_mua || m.hinh_thuc_mua===old.hinh_thuc_mua){ m.hinh_thuc_mua = old.hinh_thuc_mua||null; m.hinh_thuc_can_xn = !!old.hinh_thuc_can_xn; }
@@ -4640,7 +4687,7 @@ async function importMachines(data, known){
   });
   const actRow = m => Object.fromEntries(ACT_KEYS.concat(LD_KEYS).map(k=>[k, k==='ghichu_ld' ? (m[k] ? String(m[k]) : null)
     : (typeof m[k]==='string' && /^\d{4}-\d{2}-\d{2}$/.test(m[k])) ? m[k] : null]));
-  const rows = await Promise.all(data.map((m,i)=>window.__seal('machines', Object.assign(toRow(m), actRow(m), {sort_order:i+1, id:m.sysid||null, hinh_thuc_mua:m.hinh_thuc_mua||null, hinh_thuc_can_xn:!!m.hinh_thuc_can_xn}, hasTH() ? {thuong_hieu:m.thuong_hieu||null} : {}), null)));     // null = nạp ghi đủ nhóm (không gửi Mã máy: chỉ hệ thống cấp
+  const rows = await Promise.all(data.map((m,i)=>window.__seal('machines', Object.assign(toRow(m), actRow(m), {sort_order:i+1, id:m.sysid||null, hinh_thuc_mua:m.hinh_thuc_mua||null, hinh_thuc_can_xn:!!m.hinh_thuc_can_xn}, hasTH() ? {thuong_hieu:m.thuong_hieu||null} : {}, hasED() ? {ed_phutrach:m.ed_phutrach||null} : {}), null)));     // null = nạp ghi đủ nhóm (không gửi Mã máy: chỉ hệ thống cấp
   const { data: res, error } = await sb.rpc('import_machines_by_id', { rows });
   if(error) throw error;
   // 🔗 Danh mục: đọc lại toàn bộ máy vừa nạp rồi đồng bộ (chỉ máy có thay đổi mới được ghi)
@@ -4668,7 +4715,7 @@ window.editMachine = i => {
   mBg.classList.remove('show');
   resetAddForm();
   const set = (id,v)=>{ const el=document.getElementById(id); if(el) el.value = (v==null?'':v); };
-  set('f_mamay', x.ma_may||''); set('f_ten', unescH(x.ten)); set('f_pt', unescH(x.phutrach)); set('f_sl', x.sl||1);
+  set('f_mamay', x.ma_may||''); set('f_ten', unescH(x.ten)); set('f_pt', unescH(x.phutrach)); set('f_sl', x.sl||1); edFill(unescH(x.ed_phutrach||''));
   set('f_cs', unescH(x.congsuat)); siteFill(unescH(x.noilapdat)); set('f_th', unescH(x.thuong_hieu)); set('f_ncc', unescH(x.ncc)); set('f_xx', unescH(x.xuatxu));
   set('f_model', unescH(x.model)); set('f_serial', unescH(x.serial));
   unitSet('f_vnd', x.vnd, x.sl); unitSet('f_usd', x.usd, x.sl); curLoad(x); setTimeout(priceTot);   // ô giá = đơn giá 1 set (tổng ÷ SL)
@@ -4750,7 +4797,7 @@ if(window.CR) CR.appliers.delivery = {
 };
 /* hàng chờ duyệt (admin duyệt): bản hiện tại cùng dạng before (dvNorm), base = khoá saveMachine cần (ghi cả dòng REC_KEYS + nghiệm thu KH) */
 const DV_XN = hasXN() ? ['ngay_xn_ct'] : [];          // migration 29: chưa có cột thì không có trong yêu cầu / bản ghi
-const DV_CR_KEYS = REC_KEYS.concat(['nghiemthu_kh','thuong_hieu','hinh_thuc_mua','gia_tien_te'], DV_XN);
+const DV_CR_KEYS = REC_KEYS.concat(['nghiemthu_kh','thuong_hieu','hinh_thuc_mua','gia_tien_te'], DV_XN, hasED() ? ['ed_phutrach'] : []);   // migration 30
 if(window.CR){
   CR.getters.delivery = id => { const x = DATA.find(d => d._id === id); if(!x) return null; const p = dvPrev(x);
     const row = dvNorm(Object.fromEntries(DV_CR_KEYS.map(k=>[k, p(k)])));
@@ -4798,7 +4845,7 @@ window.__histRow = (h, keys, lbl, val = showVal) => {
 };
 /* trường + nhãn lịch sử Tiến độ (🕘 và 📜 Nhật ký dùng chung) */
 window.__dvHist = {
-  keys: () => REC_KEYS.concat(ACT_KEYS, LD_KEYS, ['hinh_thuc_mua','ngay_xn_ct']).filter(k=> dS(k)),   // không hiện thay đổi của trường bị ẩn
+  keys: () => REC_KEYS.concat(ACT_KEYS, LD_KEYS, ['hinh_thuc_mua','ngay_xn_ct'], hasED() ? ['ed_phutrach'] : []).filter(k=> dS(k)),   // không hiện thay đổi của trường bị ẩn
   lbl: k => (LANG==='vi' ? REC_LABEL : REC_LABEL_EN)[k]
 };
 window.showHistory = async i => {
@@ -4990,7 +5037,7 @@ async function openTrash(){
   mBody.innerHTML = '<div class="hx-list">'+(window.MO ? MO.skel(5) : '<div class="hx-item">'+tr('Loading…','Đang tải…')+'</div>')+'</div>';
   openM(1);
   try{
-    const { data, error } = await window.__sb.from('machines').select('id,ten,ncc,phutrach,deleted_at,deleted_by,sec' + (SEAL.on.machines ? ',' + SEAL.cols('machines').join(',') : ''))
+    const { data, error } = await window.__sb.from('machines').select('id,ten,ncc,phutrach,deleted_at,deleted_by,sec' + (SEAL.on.machines && !SEAL.broken.machines ? ',' + SEAL.cols('machines').join(',') : ''))
       .not('deleted_at', 'is', null).order('deleted_at', {ascending:false});
     if(error) throw error;
     window.__trash = await Promise.all((data || []).map(window.__open));
@@ -7200,6 +7247,7 @@ const STATIC_VI = new Map([
   ['Brand','Thương hiệu'],
   ['Origin','Xuất xứ'],
   ['Person in charge','Người phụ trách'],
+  ['Editor in charge','Editor phụ trách'],
   ['Unit price (VND)','Đơn giá (VNĐ)'],
   ['Unit price (USD)','Đơn giá (USD)'],
   ['Order date','Ngày đặt hàng'],
@@ -7479,6 +7527,7 @@ const SEC = {
 /* mã hoá 1 dòng trước khi ghi (chỉ khi dòng có trường nhạy cảm; chưa bật mã hoá thì giữ nguyên) */
 window.__seal = async (table, row, cur, get) => {
   if(CRYPTO.on && SEAL.on[table]){      // máy chủ có cột s_*: niêm phong theo nhóm (cur / get chỉ dùng ở nhánh này)
+    if(SEAL.broken[table]) throw { code:'seal_cols' };    // máy chủ thiếu cột niêm phong (vd 28a bản cũ chưa có s_editor): từ chối, không ghi
     return SEAL.sealGroups(table, row, cur, get);     // mọi đường ghi truyền cur (null = thêm mới / ghi đủ nhóm); thiếu cur mà nhóm chỉ có 1 phần trường → seal_partial
   }
   const d = SEC[table]; if(!CRYPTO.on || !d || !d.f.some(k=>k in row)) return row;
@@ -7672,7 +7721,7 @@ window.encryptExisting = async () => {
 
 (async function(){
   const esc = v => String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-  const STR = ['ten','phutrach','congsuat','noilapdat','ncc','xuatxu','model','serial','danhgia','giaitrinh','workingday','ma_may','ghichu_ld','hinh_thuc_mua','thuong_hieu'];
+  const STR = ['ten','phutrach','congsuat','noilapdat','ncc','xuatxu','model','serial','danhgia','giaitrinh','workingday','ma_may','ghichu_ld','hinh_thuc_mua','thuong_hieu','ed_phutrach'];
   const DATES = ['duyet','dathang','vekh','vedukienn','tamungtt','ngay_xn_ct','xuatxuong','tauchay_tt','capcang_tt','venm_tt',
                  'nghiemthu_kh','lapdat_tt','chaythu_tt','nghiemthu_tt'];
   const NUMS = ['sl','vnd','usd','sonagyctm','ctu','ditaukh','ditautt','lanhkh','lanhtt'];
@@ -7685,6 +7734,8 @@ window.encryptExisting = async () => {
     if(!o.sl) o.sl = 1;
     o._th = 'thuong_hieu' in d;                         // cơ sở dữ liệu đã chạy migration 18
     if(o._th && !SEC.machines.f.includes('thuong_hieu')){ SEC.machines.f.push('thuong_hieu'); SEC.machines.blank.thuong_hieu = null; }   // mã hoá cùng gói sec
+    o._ed = 'ed_phutrach' in d;                          // migration 30: Editor phụ trách — mã hoá trong gói sec / nhóm editor (s_editor)
+    if(o._ed && !SEC.machines.f.includes('ed_phutrach')){ SEC.machines.f.push('ed_phutrach'); SEC.machines.blank.ed_phutrach = null; }
     o._pt = 'hinh_thuc_mua' in d;                        // cơ sở dữ liệu đã chạy migration 13
     o._gt = 'gia_tien_te' in d; o.gia_tien_te = d.gia_tien_te || '';   // migration 21
     o._xn = 'ngay_xn_ct' in d;                           // migration 29: Ngày NCC xác nhận chế tạo (cột thường, không mã hoá)

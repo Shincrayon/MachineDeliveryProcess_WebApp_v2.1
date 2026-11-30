@@ -8,19 +8,27 @@
 (function () {
   const KEY_ID = 'dk';
   const GROUPS = {
-    machines: { name: ['ten'], model: ['model', 'serial'], capacity: ['congsuat'], supplier: ['ncc', 'thuong_hieu'], value: ['vnd', 'usd'], person: ['phutrach'], notes: ['giaitrinh', 'ghichu_ld'] },
+    machines: { name: ['ten'], model: ['model', 'serial'], capacity: ['congsuat'], supplier: ['ncc', 'thuong_hieu'], value: ['vnd', 'usd'], person: ['phutrach'], notes: ['giaitrinh', 'ghichu_ld'],
+      editor: ['ed_phutrach'] },   // Editor phụ trách (migration 30) — nhóm riêng s_editor: ⚡ của editor tự gán chỉ ghi s_editor, không đụng s_person
     mmtb_machines: { name: ['name', 'alias_names'], code: ['asset_code'], model: ['model', 'serial_number'], capacity: ['capacity_value', 'capacity_unit'], supplier: ['manufacturer'],
       value: ['contract_amount', 'locked_rate'], person: ['engineer', 'manager'], notes: ['notes'] }
   };
   const BLANK = {
-    machines: { ten: '', phutrach: null, congsuat: null, ncc: null, thuong_hieu: null, model: null, serial: null, vnd: 0, usd: 0, giaitrinh: null, ghichu_ld: null },
+    machines: { ten: '', phutrach: null, ed_phutrach: null, congsuat: null, ncc: null, thuong_hieu: null, model: null, serial: null, vnd: 0, usd: 0, giaitrinh: null, ghichu_ld: null },
     mmtb_machines: { name: '', model: null, manufacturer: null, serial_number: null, capacity_value: null, capacity_unit: null, alias_names: null,
       contract_amount: null, locked_rate: null, notes: null, engineer: null, manager: null, asset_code: null }
   };
+  /* trường của nhóm mà cột gốc có thể CHƯA có trên máy chủ (migration sau 28a): vẫn niêm phong trong nhóm, nhưng không gửi cột gốc khi cột chưa có.
+     ed_phutrach = Editor phụ trách (migration 30). probe() dò cột → noCol; dòng / gói cũ thiếu khoá = blank (không phải lệch).
+     broken[t] = máy chủ có s_name nhưng THIẾU cột niêm phong khác (vd 28a bản cũ chưa có s_editor) → index.html __seal từ chối ghi bảng đó
+     (không đoán, không ghi về gói sec cũ vì dòng đã niêm phong nhóm sẽ đè giá trị mới khi mở), seal_tool không chạy. */
+  const OPT = { machines: ['ed_phutrach'], mmtb_machines: [] };
   let _codec;
   const SEAL = {
-    GROUPS, BLANK, KEY_ID,
-    on: { machines: false, mmtb_machines: false }
+    GROUPS, BLANK, KEY_ID, OPT,
+    on: { machines: false, mmtb_machines: false },
+    noCol: { machines: new Set(), mmtb_machines: new Set() },
+    broken: { machines: false, mmtb_machines: false }
   };
   Object.defineProperty(SEAL, 'codec', {
     enumerable: true,
@@ -32,10 +40,20 @@
   SEAL.cols = t => gs(t).map(g => 's_' + g);
   SEAL.fields = t => [].concat(...gs(t).map(g => GROUPS[t][g]));
   SEAL.groupOf = (t, f) => gs(t).find(g => GROUPS[t][g].includes(f)) || null;
+  SEAL.colFields = t => SEAL.fields(t).filter(f => !SEAL.noCol[t].has(f));      // trường có cột gốc thật trên máy chủ
+  /* CHỈ lỗi "thiếu cột": 42703 / PGRST204 / câu báo nêu đúng cột s_* hoặc ed_phutrach "does not exist". Lỗi chung (PGRST002 "schema cache"
+     lúc máy chủ nạp lại lược đồ, quyền, mạng…) KHÔNG tính — tránh đặt nhầm noCol / broken (broken = từ chối mọi lần ghi bảng đó cả phiên). */
+  const noColErr = e => !!e && (e.code === '42703' || e.code === 'PGRST204' || /\b(s_[a-z_]+|ed_phutrach)\b.*does not exist/i.test(String(e.message || '')));
 
   SEAL.probe = async sb => {
     for (const t of Object.keys(GROUPS)) {
       try { const r = await sb.from(t).select('id,s_name').limit(1); SEAL.on[t] = !r.error; } catch (e) { SEAL.on[t] = false; }
+      SEAL.noCol[t] = new Set(); SEAL.broken[t] = false;
+      if (!SEAL.on[t]) continue;
+      try { const r = await sb.from(t).select('id,' + SEAL.cols(t).join(',')).limit(1); SEAL.broken[t] = noColErr(r.error); } catch (e) {}
+      for (const f of OPT[t]) {
+        try { const r = await sb.from(t).select('id,' + f).limit(1); if (noColErr(r.error)) SEAL.noCol[t].add(f); } catch (e) {}
+      }
     }
   };
 
@@ -101,7 +119,7 @@
     for (const g of gs(table)) {
       const o = {}; G[g].forEach(k => { o[k] = k in vals ? vals[k] : B[k]; });
       out['s_' + g] = await SEAL.encGroup(o);
-      G[g].forEach(k => { out[k] = B[k]; });
+      G[g].forEach(k => { if (!SEAL.noCol[table].has(k)) out[k] = B[k]; });     // cột gốc chưa có (migration sau 28a) → không gửi
     }
     out.sec = null;
     return out;

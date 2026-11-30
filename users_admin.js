@@ -100,7 +100,7 @@
   const MODS = ['mmtb', 'delivery'];
   const PART = { tab: 'tabs', act: 'actions', view: 'view', edit: 'edit' };
   const REG = () => window.PERM.REG;
-  const validKeys = (m, part) => part === 'view' || part === 'edit' ? REG()[m].groups.map(g => g.k) : REG()[m][part].map(x => x.k);
+  const validKeys = (m, part) => part === 'view' || part === 'edit' ? REG()[m].groups.filter(g => !g.sys).map(g => g.k) : REG()[m][part].map(x => x.k);   // nhóm hệ thống (sys) không tick
   const WRITE_KEYS = m => REG()[m].actions.filter(a => a.write).map(a => a.k);
   const MOD_NAME = { mmtb: () => tr('MMTB Catalog', 'Danh mục máy'), delivery: () => tr('Delivery progress', 'Tiến độ máy về') };
   let permRows = {};            // email thường -> { role, perms } đọc từ app_users (admin đọc được mọi dòng theo RLS)
@@ -139,7 +139,7 @@
   const lbl = o => window.PERM.label(o);
 
   function fieldsHtml(m, viewer) {
-    const rows = REG()[m].groups.map(g => `<tr><td>${esc(lbl(g))}</td>
+    const rows = REG()[m].groups.filter(g => !g.sys).map(g => `<tr><td>${esc(lbl(g))}</td>
         <td><input type="checkbox" data-m="${m}" data-part="view" data-k="${g.k}" aria-label="${esc(lbl(g))} — ${tr('View', 'Xem')}"></td>
         ${viewer ? '' : `<td><input type="checkbox" data-m="${m}" data-part="edit" data-k="${g.k}" aria-label="${esc(lbl(g))} — ${tr('Edit', 'Sửa')}"></td>`}</tr>`).join('');
     const bulk = (part, name) => `<span class="pm-bulk-g">${name}:
@@ -419,7 +419,30 @@
     });
   };
 
+  /* ✎ Editor phụ trách (Tiến độ, migration 30): Họ tên những người có thể là editor phụ trách — đọc app_users (admin đọc được mọi dòng), cache trong phiên
+     (mở 👥 thì đọc lại). role editor + catalog_editor cũ có quyền ghi Tiến độ. Người chưa có Họ tên không vào danh sách (đếm noName để gợi ý).
+     Không bao giờ trả email. Lỗi → Promise bị từ chối (form khoá ô, không đoán). */
+  const DV_WRITE = ['add', 'edit', 'delete', 'import', 'quick', 'clone', 'confirm', 'payment'];
+  const dvWrite = p => { const d = p && typeof p === 'object' ? p.delivery : null; if (!d || typeof d !== 'object') return false;
+    const ar = v => (Array.isArray(v) ? v : []);
+    return ar(d.edit).length > 0 || ar(d.actions).some(a => a === '*' || DV_WRITE.includes(a)); };
+  UA._ed = null;
+  UA.editors = () => UA._ed || (UA._ed = (async () => {
+    const sb = window.__sb; if (!sb) throw { code: 'nodb' };
+    let r = await sb.from('app_users').select('email, role, perms, ho_ten');
+    if (r.error && (r.error.code === '42703' || /perms/.test(String(r.error.message || '')))) r = await sb.from('app_users').select('email, role, ho_ten');   // chưa chạy 22
+    if (r.error) throw r.error;
+    const names = new Set(); let noName = 0;
+    (r.data || []).forEach(u => {
+      if (!(u.role === 'editor' || (u.role === 'catalog_editor' && dvWrite(u.perms)))) return;
+      const n = String(u.ho_ten || '').trim();
+      if (n) names.add(n); else noName++;
+    });
+    return { names: [...names].sort((a, b) => a.localeCompare(b, 'vi')), noName };
+  })().catch(e => { UA._ed = null; throw e; }));
+
   UA.open = () => {
+    UA._ed = null;                     // sửa Họ tên / quyền ở 👥 → form ✎ đọc lại danh sách editor
     mTitle.textContent = tr('👥 Manage users', '👥 Quản lý người dùng');
     mSub.textContent = tr('Add people, change permissions, reset passwords, revoke access.', 'Thêm người, đổi quyền, đặt lại mật khẩu, thu hồi quyền.');
     mBody.innerHTML = `<div class="ua-scroll"><form id="uaForm" class="add-grid ua-form" novalidate>
