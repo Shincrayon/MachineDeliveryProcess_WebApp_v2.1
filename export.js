@@ -71,7 +71,7 @@ const DEF = [
   ['vnd','n',1], ['usd','n',1], ['dathang','d',1], ['vekh','d',1], ['vedukienn','d',1], ['status','s',1], ['arrival_kind','s',0], ['danhgia','s',1],
   ['company','s',0], ['daysleft','n',0], ['congsuat','s',0], ['model','s',0], ['serial','s',0], ['duyet','d',0],
   ['ctu','n',0], ['tamungtt','d',0], ['ngay_xn_ct','d',0], ['tamung_days','n',0], ['ditaukh','n',0], ['ditautt','n',0], ['lanhkh','n',0], ['lanhtt','n',0],
-  ['sonagyctm','n',0], ['workingday','s',0], ['xuatxuong','d',0], ['tauchay_tt','d',0], ['capcang_tt','d',0],
+  ['sonagyctm','n',0], ['workingday','s',0], ['ctm_cal','n',0], ['xuatxuong','d',0], ['tauchay_tt','d',0], ['capcang_tt','d',0],
   ['venm_tt','d',0], ['giaitrinh','s',0],
   // lắp đặt – nghiệm thu (migrations/20261031_09); số ngày tính lúc xuất, thiếu ngày -> ô trống
   ['install_status','s',0], ['nghiemthu_kh','d',0], ['lapdat_tt','d',0], ['chaythu_tt','d',0], ['nghiemthu_tt','d',0], ['ghichu_ld','s',0],
@@ -84,14 +84,14 @@ const TYPE = Object.fromEntries(DEF.map(([k,t])=>[k,t]));
 /* phân quyền trường (perms.js): trường / cột tính thuộc nhóm không được xem thì không có trong danh sách, không xuất.
    Cột tính → nhóm nguồn; trường thật → nhóm của nó trong PERM.REG (vd vnd/usd → value). */
 const SEEK = { status:'status', install_status:'status', arrival_kind:'dates', daysleft:'dates', tamung_days:'dates', wait_install_days:'dates',
-               install_accept_days:'dates', accept_delay_days:'dates', company:'location', sysid:'code' };
+               install_accept_days:'dates', accept_delay_days:'dates', ctm_cal:'dates', company:'location', sysid:'code' };
 /* ngay_xn_ct (migration 29): chưa có cột trong DB → không có trường */
 const okF = k => (k !== 'ngay_xn_ct' || !window.__hasXN || window.__hasXN()) && (!window.PERM || PERM.see('delivery', SEEK[k] || k));
 function label(k){
   const L = CTX().labels;
   const extra = { status: tr('Status','Trạng thái'), company: tr('Company','Công ty'), daysleft: tr('Days to arrival','Số ngày còn lại'),
                   tamung_days: tr('Advance-payment days','Số ngày tạm ứng'), arrival_kind: tr('Arrival date type','Trạng thái ngày về'),
-                  install_status: tr('Installation status','Trạng thái lắp đặt'),
+                  install_status: tr('Installation status','Trạng thái lắp đặt'), ctm_cal: tr('Manufacturing days (calendar)','Số ngày chế tạo quy ra ngày lịch'),
                   wait_install_days: tr('Days waiting for installation','Số ngày chờ lắp đặt'),
                   install_accept_days: tr('Days from installation to commissioning','Số ngày lắp đặt đến nghiệm thu'),
                   accept_delay_days: tr('Commissioning delay (days)','Trễ nghiệm thu (ngày)') };
@@ -103,6 +103,7 @@ function cell(x, k){
   if(k === 'status') return (x.status && x.status !== 'unknown' && CTX().LBL[x.status]) || null;   // trạng thái mới: DM.arrivalStatus (index.html)
   if(k === 'arrival_kind') return x.venm_tt ? tr('Actual','Thực tế') : x.vedukienn ? tr('Expected','Dự kiến') : null;
   if(k === 'tamung_days') return calcAdvanceDays(x);
+  if(k === 'ctm_cal') return ctmCalendar(x);
   // Số ngày chờ lắp đặt = Bắt đầu lắp đặt TT − Về NM TT · lắp đặt đến nghiệm thu = Nghiệm thu TT − Bắt đầu lắp đặt TT
   // Trễ nghiệm thu = Nghiệm thu TT − Nghiệm thu KH (âm = sớm)
   if(k === 'wait_install_days') return dayDiff(x.venm_tt, x.lapdat_tt);
@@ -130,6 +131,19 @@ const dmy = iso => iso.slice(8,10) + '/' + iso.slice(5,7) + '/' + iso.slice(0,4)
    Thiếu 1 trong 2 ngày -> null (ô trống). Âm -> vẫn trả số âm + cảnh báo console 1 lần cho mỗi máy / cặp ngày. */
 const utcDay = iso => isoOk(iso) ? Date.UTC(+iso.slice(0,4), +iso.slice(5,7) - 1, +iso.slice(8,10)) : null;
 const dayDiff = (a, b) => { const p = utcDay(a), q = utcDay(b); return p == null || q == null ? null : Math.round((q - p) / 86400000); };
+/* Số ngày chế tạo quy ra ngày lịch (chỉ tính lúc xuất). Working day = yes: CTM chỉ đếm T2–T6, tính từ cùng mốc với ngày KH
+   (đặt hàng + chờ tạm ứng KH + đi tàu KH + lãnh máy KH, như calcCore / WORKDAY của Excel) → số ngày lịch = ngày xong − mốc.
+   Working day = no: = CTM. Không có CTM → trống; working day = yes mà chưa có ngày đặt hàng → trống (không biết bắt đầu đếm từ đâu). */
+function ctmCalendar(x){
+  const ctm = Math.round(num(x.sonagyctm) || 0);
+  if(!ctm) return num(x.sonagyctm) === 0 ? 0 : null;
+  if(String(x.workingday || '').trim().toLowerCase() !== 'yes') return ctm;
+  const d0 = utcDay(x.dathang); if(d0 == null || !isFinite(d0)) return null;
+  const base = d0 / 86400000 + Math.round(num(x.ctu) || 0) + Math.round(num(x.ditaukh) || 0) + Math.round(num(x.lanhkh) || 0);
+  let s = base, rem = Math.abs(ctm); const sign = ctm > 0 ? 1 : -1;
+  while(rem > 0){ s += sign; const dow = new Date(s * 86400000).getUTCDay(); if(dow !== 0 && dow !== 6) rem--; }
+  return s - base;
+}
 const warnedAdv = new Set();
 function calcAdvanceDays(row){
   const a = utcDay(row && row.dathang), b = utcDay(row && row.tamungtt);
@@ -452,5 +466,5 @@ window.expOpen = async () => {
   bg.classList.add('show');
 };
 /* cho test: các hàm chuyển đổi không phụ thuộc giao diện */
-window.__exp = { cell, toTSV, label, defaults, normalize, calcAdvanceDays, dayDiff, applyOrder, rows: () => R, out, flush, srv: () => SRV, keys: () => ({ LS_CUR, LS_ORD, LS_OFF, LS_TPL }) };
+window.__exp = { cell, toTSV, label, defaults, normalize, calcAdvanceDays, ctmCalendar, dayDiff, applyOrder, rows: () => R, out, flush, srv: () => SRV, keys: () => ({ LS_CUR, LS_ORD, LS_OFF, LS_TPL }) };
 })();
