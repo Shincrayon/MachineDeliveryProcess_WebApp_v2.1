@@ -1504,9 +1504,20 @@ const hasTH = () => DATA.some(x=>x._th);
 const hasGT = () => DATA.some(x=>x._gt);
 /* ✎ Editor phụ trách (migrations/20261128_30, ed_phutrach mã hoá trong nhóm riêng editor / s_editor). Chưa chạy migration: ô / chữ mờ tự ẩn, không gửi trường. */
 const hasED = () => DATA.some(x=>x._ed);
-/* người không phải admin lưu máy (➕ / 📋 / ✏️ gửi duyệt / ⚡) → tự gán Họ tên của chính họ (app_users.ho_ten = window.__userName).
-   Chưa có Họ tên → '' = không gán (giữ giá trị cũ); không bao giờ dùng email. */
+/* người không phải admin thêm máy MỚI (➕ / 📋 gửi duyệt) → tự gán Họ tên của chính họ (app_users.ho_ten = window.__userName), để sau khi duyệt họ sửa được.
+   Sửa máy có sẵn (⚡ / ✏️) KHÔNG gán nữa (máy sửa được đã là của họ — dOwn). Chưa có Họ tên → '' = không gán; không bao giờ dùng email. */
 const edSelf = () => !PERM.isAdmin() && hasED() ? String(window.__userName || '').trim() : '';
+/* 🔒 máy của tôi (2026-12-01, phương án 1a — chặn ở GIAO DIỆN; máy chủ để A4): người không phải admin chỉ sửa / xoá / ⚡ / ✅ máy có
+   Editor phụ trách khớp Họ tên của mình theo DM.fold (bỏ dấu, hoa thường, khoảng trắng). Không có Họ tên → không máy nào là của mình.
+   Chưa chạy 30 (không có cột) → không chặn (app như cũ). Admin: luôn true. */
+const dOwn = x => { if(PERM.isAdmin() || !hasED()) return true;
+  const me = DM.fold(window.__userName || ''); return !!x && !!me && DM.fold(unescH(x.ed_phutrach || '')) === me; };
+/* câu giải thích khi máy không phải của mình (chi tiết máy + ô tick khoá) */
+const dOwnWhy = x => x && (x._locked || x.ten === '🔒') ? tr('🔒 Cannot decrypt — admin only','🔒 Không giải mã được — chỉ admin sửa')
+  : x && String(x.ed_phutrach || '').trim() ? tr('🔒 Another editor\'s machine — view only','🔒 Máy của editor khác — chỉ xem')
+  : tr('🔒 No editor in charge yet — only an admin can edit','🔒 Chưa giao editor phụ trách — chỉ admin sửa');
+/* đường lưu bị gọi cho máy không phải của mình (nút sót / gọi thẳng): báo toast, trả lỗi để ném — không ghi, không gửi yêu cầu */
+const ownDeny = () => { quToast(tr('🔒 You can only edit machines where you are the editor in charge — nothing was saved.','🔒 Bạn chỉ sửa được máy mình là Editor phụ trách — chưa ghi gì.')); return { code:'not_own' }; };
 /* chữ mờ "✎ <tên>" dưới Người phụ trách (Danh sách + chi tiết); x.ed_phutrach đã thoát HTML (clean) */
 const edSub = x => x._ed && x.ed_phutrach && dS('person') ? `<small class="ed-pt" title="${tr('Editor in charge','Editor phụ trách')}">✎ ${x.ed_phutrach}</small>` : '';
 /* Ngày NCC xác nhận chế tạo (migrations/20261128_29, cột thường ngay_xn_ct). Chưa chạy migration: ô ẩn, không gửi cột,
@@ -3300,17 +3311,19 @@ function plDrawLook(){
   const G = tr(['0–30 days', '31–60 days', '61–90 days'], ['0–30 ngày', '31–60 ngày', '61–90 ngày']);
   const body = [0, 1, 2].map(b => { const g = L.filter(o => o.bucket === b); if(!g.length) return '';
     return `<div class="pl-grp">${G[b]} · ${g.length}</div>` + g.map(o => {
+      const cw = canW && dOwn(o.x);      // 🔒 checklist máy không phải của mình: chỉ xem
       const chips = o.items.map(it => { const late = it.status !== 'done' && it.status !== 'na' && it.due_date && it.due_date < DM.todayIso();
         const tip = `${RS[it.status]}${it.due_date ? ' · ' + tr('due ', 'hạn ') + dmD(it.due_date) : ''}${it.owner ? ' · ' + it.owner : ''}${it.note ? ' · ' + it.note : ''}`;
-        return canW ? `<button class="pl-chip ${it.status}${late ? ' late' : ''}" title="${ovEsc(tip)}" data-m="${o.x._id}" data-it="${it.item}" data-st="${it.status}">${RL[it.item]}</button>`
+        return cw ? `<button class="pl-chip ${it.status}${late ? ' late' : ''}" title="${ovEsc(tip)}" data-m="${o.x._id}" data-it="${it.item}" data-st="${it.status}">${RL[it.item]}</button>`
                     : `<span class="pl-chip ${it.status}${late ? ' late' : ''}" title="${ovEsc(tip)}">${RL[it.item]}</span>`; }).join('');
       return `<div class="pl-m${o.red ? ' red' : ''}" data-mid="${o.x._id}"><div class="hd"><span class="nm" onclick="showDetail(${DATA.indexOf(o.x)})">${ovEsc(o.x.ten)}<small>${DM.companyCode(o.x.noilapdat) || ovEsc(o.x.noilapdat)} · ${dS('person') ? (ovEsc(o.x.phutrach) || '—') + ' · ' : ''}${tr('at site ', 'về NM ')}${dmD(o.forecast)}</small></span>` +
         `<span class="dd" style="color:${o.red ? 'var(--st-bad)' : o.days <= 30 ? 'var(--st-warn)' : 'var(--muted)'}">${o.days === 0 ? tr('today', 'hôm nay') : tr('in ' + o.days + ' d', 'còn ' + o.days + ' ngày')}${o.red ? ' ⚠' : ''}</span>` +
-        `<span style="font-size:11.5px;color:var(--muted)">${5 - o.open}/5</span>${canW ? `<button class="ed" title="${tr('Edit checklist', 'Sửa checklist')}" data-ed="${o.x._id}">✏️</button>` : ''}</div>` +
+        `<span style="font-size:11.5px;color:var(--muted)">${5 - o.open}/5</span>${cw ? `<button class="ed" title="${tr('Edit checklist', 'Sửa checklist')}" data-ed="${o.x._id}">✏️</button>` : ''}</div>` +
         `<div class="pl-chips">${chips}</div></div>`; }).join(''); }).join('');
   plLook.innerHTML = (PL.err.ready ? plLook.innerHTML : '') + body;
   const NEXT = { todo:'in_progress', in_progress:'done', done:'na', na:'todo' };
   plLook.querySelectorAll('button.pl-chip').forEach(b => b.onclick = async () => {
+    if(!dOwn(DATA.find(d => d._id === b.dataset.m))){ ownDeny(); return; }     // 🔒 không ghi checklist máy người khác
     b.disabled = true;
     const row = { machine_id: b.dataset.m, item: b.dataset.it, status: NEXT[b.dataset.st] };
     const { data, error } = await window.__sb.from('site_readiness').upsert(row, { onConflict:'machine_id,item' }).select('*');
@@ -3358,6 +3371,7 @@ function plDrawCal(L){
 /* sửa chi tiết checklist 1 máy: trạng thái, hạn, người phụ trách, ghi chú (người phụ trách + ghi chú mã hoá) */
 function plEditReady(mid){
   const x = DATA.find(d => d._id === mid); if(!x) return;
+  if(!dOwn(x)){ ownDeny(); return; }       // 🔒 máy không phải của mình
   const RL = READY_L(), RS = READY_S(), cur = Object.fromEntries(PL.ready.filter(r => r.machine_id === mid).map(r => [r.item, r]));
   mTitle.textContent = tr('🏗 Site readiness: ', '🏗 Sẵn sàng mặt bằng: ') + unescH(x.ten);
   mSub.textContent = tr('Expected at site ', 'Dự kiến về NM ') + dmD(x.vedukienn);
@@ -3373,6 +3387,7 @@ function plEditReady(mid){
     locale:(LANG === 'vi' && flatpickr.l10ns && flatpickr.l10ns.vn) ? 'vn' : 'default' }));
   document.getElementById('rdForm').onsubmit = async ev => {
     ev.preventDefault();
+    if(!dOwn(x)){ ownDeny(); return; }
     const msg = document.getElementById('rdMsg'), save = document.getElementById('rdSave');
     const g = id => document.getElementById(id).value.trim() || null;
     save.disabled = true; msg.style.color = 'var(--muted)'; msg.textContent = tr('Saving…', 'Đang lưu…');
@@ -3482,7 +3497,8 @@ function render(){
   const qw = dW('quick');
   const alBy = new Map(((window.__MMTB || {}).machines || []).filter(c=>c.tracking_machine_id && c.alias_names).map(c=>[c.tracking_machine_id, window.__aliasTxt ? window.__aliasTxt(c.alias_names) : c.alias_names]));
   tb.innerHTML = view.map((x,i)=>`<tr class="${x.status!=='arrived'&&x.danhgia==='Trễ'?'late-flag':''} slide-in" data-mo="${x._id}" style="--i:${i};cursor:pointer" onclick="showDetail(${DATA.indexOf(x)})" title="${tr('Click to view full machine details','Bấm để xem đầy đủ thông tin thiết bị')}">
-    ${qw ? `<td class="qu-c" onclick="event.stopPropagation()"><input type="checkbox" class="qu-ck" data-id="${x._id}"${QU_SEL.has(x._id)?' checked':''} aria-label="${tr('Select for quick update','Chọn để cập nhật nhanh')}"><button type="button" class="qu-btn" title="${tr('⚡ Quick update','⚡ Cập nhật nhanh')}" onclick="quickEdit(${DATA.indexOf(x)})">⚡</button></td>` : ''}
+    ${qw ? (dOwn(x) ? `<td class="qu-c" onclick="event.stopPropagation()"><input type="checkbox" class="qu-ck" data-id="${x._id}"${QU_SEL.has(x._id)?' checked':''} aria-label="${tr('Select for quick update','Chọn để cập nhật nhanh')}"><button type="button" class="qu-btn" title="${tr('⚡ Quick update','⚡ Cập nhật nhanh')}" onclick="quickEdit(${DATA.indexOf(x)})">⚡</button></td>`
+      : `<td class="qu-c" onclick="event.stopPropagation()" title="${escH(dOwnWhy(x))}"><input type="checkbox" class="qu-ck" data-id="${x._id}" disabled title="${escH(dOwnWhy(x))}" aria-label="${escH(dOwnWhy(x))}"></td>`) : ''}
     <td class="name" data-pd="name">${x.ten}${window.CR ? CR.badge('delivery', x._id) : ''}${alBy.get(x._id) ? `<small class="nm-alias" title="${escH(tr('Other names','Tên gọi khác'))}: ${escH(alBy.get(x._id))}">${escH(alBy.get(x._id))}</small>` : x.congsuat && dS('capacity')?`<small>${x.congsuat}</small>`:''}</td>
     <td data-pd="qty">${x.sl}</td><td data-pd="location">${x.noilapdat}</td><td data-pd="supplier">${thCell(x)}</td><td data-pd="origin">${ctT(x.xuatxu)}${dS('purchase') ? ptSub(x) : ''}</td>
     <td data-pd="person">${x.phutrach||'—'}${edSub(x)}</td>
@@ -3575,6 +3591,7 @@ window.showDetail = i => {
   const sec = (title,items) => items.join('') ? `<div class="dt-sec"><h5>${title}</h5><div class="dt-grid">${items.join('')}</div></div>` : '';   // mọi mục bị ẩn → bỏ cả nhóm
   const ctm = x.sonagyctm ?? x.sonagytm;
   const ins = DM.installStatus(x);
+  const own = dOwn(x);       // 🔒 máy không phải của mình (editor): ẩn ⚡ / ✏️ / 🗑, hiện dòng giải thích
 
   mTitle.textContent = [dS('code') && x.ma_may, dS('name') && unescH(x.ten)].filter(Boolean).join(' · ');
   mSub.innerHTML = (window.CR ? CR.slot('delivery', x._id) : '') + (!dS('status') ? '' : `<span class="badge b-${INST_STAGE(ins) ? ins.stage : x.status}" style="font-size:10.5px;padding:2px 8px">${INST_STAGE(ins) ? ILBL[ins.stage] : LBL[x.status]||tr('Unknown','Chưa xác định')}</span>
@@ -3645,16 +3662,17 @@ window.showDetail = i => {
         ? `<div class="m-gt">⚠️ ${x.giaitrinh}</div>`
         : `<div class="m-ok">✅ ${tr(`No delay note.`,`Không có giải trình.`)}</div>`}
     </div>`}
+    ${own || !(dW('quick') || dW('edit') || dW('delete') || canGate('confirm')) ? '' : `<div class="dt-note dt-own">${dOwnWhy(x)}</div>`}
     <div class="dt-actions">
       ${window.CR ? CR.viewBtn('delivery', x._id) : ''}
       ${window.__role==='admin' ? `<button class="nbtn2 ghost" onclick="showHistory(${i})">${tr(`🕘 History`,`🕘 Lịch sử`)}</button>` : ''}
       ${PERM.act('delivery','payment') && dS('value') ? `<button class="nbtn2 ghost" onclick="showPayments(${i})">${tr(`💳 Payments`,`💳 Thanh toán`)}</button>` : ''}
-      ${dW('delete') ? `<button class="nbtn2 ghost" onclick="askDelete(${i})">${tr(`🗑 Delete machine`,`🗑 Xoá máy`)}</button>` : ''}
-      ${dW('quick') ? `<button class="nbtn2 ghost" onclick="quickEdit(${i})">${tr(`⚡ Quick update`,`⚡ Cập nhật nhanh`)}</button>` : ''}
+      ${dW('delete') && own ? `<button class="nbtn2 ghost" onclick="askDelete(${i})">${tr(`🗑 Delete machine`,`🗑 Xoá máy`)}</button>` : ''}
+      ${dW('quick') && own ? `<button class="nbtn2 ghost" onclick="quickEdit(${i})">${tr(`⚡ Quick update`,`⚡ Cập nhật nhanh`)}</button>` : ''}
       ${window.__role==='admin' && x.ma_may && !x.venm_tt ? `<button class="nbtn2 ghost mc-rel" onclick="releaseCode('${x._id}')" title="${MC_REL_TIP()}">${MC_REL()}</button>` : ''}
-      ${ldLeftOver(x).length && canClearLd() ? `<button class="nbtn2 ghost mc-rel" onclick="clearLdLeft('${x._id}')">${tr('🧹 Clear leftover installation dates','🧹 Xoá ngày lắp đặt còn sót')}</button>` : ''}
+      ${ldLeftOver(x).length && canClearLd() && own ? `<button class="nbtn2 ghost mc-rel" onclick="clearLdLeft('${x._id}')">${tr('🧹 Clear leftover installation dates','🧹 Xoá ngày lắp đặt còn sót')}</button>` : ''}
       ${dW('clone') ? `<button class="nbtn2 ghost" onclick="cloneMachine(${i})" title="${tr('Add a new machine pre-filled from this one','Thêm máy mới, điền sẵn từ máy này')}">${tr(`📋 Clone`,`📋 Nhân bản`)}</button>` : ''}
-      ${dW('edit') ? `<button class="nbtn2" onclick="editMachine(${i})">${tr(`✏️ Edit`,`✏️ Sửa thông tin`)}</button>` : ''}</div>
+      ${dW('edit') && own ? `<button class="nbtn2" onclick="editMachine(${i})">${tr(`✏️ Edit`,`✏️ Sửa thông tin`)}</button>` : ''}</div>
     <div class="dt-note">${tr(`Planned arrival date = Order date + advance-payment wait (plan) + shipping time (plan) + clearance &amp; pickup (plan) + manufacturing days (CTM).<br>
     Expected arrival at plant = Confirmed/expected ex-works + shipping time (actual) + clearance &amp; pickup (actual).`,`Ngày dự kiến máy về (KH) = Ngày đặt hàng + TG chờ tạm ứng KH + TG đi tàu KH + TG lãnh máy KH + Số ngày chế tạo máy (CTM).<br>
     Ngày dự kiến máy về NM = Xác nhận/dự kiến xuất xưởng + TG đi tàu TT + TG lãnh máy TT.`)}</div>
@@ -3743,6 +3761,7 @@ function dbErrText(e){
   if(c==='P0002' || c==='23505' || c==='22P02' || c==='23514') return escH(e.message||'');
   if((c==='PGRST204' || c==='42703') && /nghiemthu_kh|lapdat_tt|chaythu_tt|nghiemthu_tt|ghichu_ld/.test(e.message||'')) return tr('The database does not have the installation / commissioning columns yet. An admin needs to run <b>supabase/migrations/20261031_09_install_lifecycle.sql</b> in Supabase > SQL Editor.','Cơ sở dữ liệu chưa có cột Lắp đặt – Nghiệm thu. Admin cần chạy file <b>supabase/migrations/20261031_09_install_lifecycle.sql</b> trong Supabase > SQL Editor.');
   if((c==='PGRST204' || c==='42703') && /tauchay_tt|capcang_tt|venm_tt/.test(e.message||'')) return tr('The database does not have the actual-date columns yet. An admin needs to run <b>supabase/migrations/20261030_04_quick_update.sql</b> in Supabase > SQL Editor.','Cơ sở dữ liệu chưa có cột ngày thực tế. Admin cần chạy file <b>supabase/migrations/20261030_04_quick_update.sql</b> trong Supabase > SQL Editor.');
+  if(c==='not_own') return tr('You can only edit machines where you are the editor in charge. Nothing was saved.','Bạn chỉ sửa được máy mình là Editor phụ trách. Chưa ghi gì.');
   if(c==='locked') return tr('This machine could not be decrypted in this tab, so it cannot be updated. Reload and unlock the data first.','Máy này chưa giải mã được trong tab này nên chưa sửa được. Tải lại trang và mở khoá dữ liệu trước.');
   if(c==='PGRST204' && /model|serial/.test(e.message||'')) return tr('The database does not have the Model / Serial number columns yet. An admin needs to run <b>supabase/04_model_serial.sql</b> in Supabase > SQL Editor.','Cơ sở dữ liệu chưa có cột Model / Số serial. Admin cần chạy file <b>supabase/04_model_serial.sql</b> trong Supabase > SQL Editor.');
   if(c==='PGRST301' || c==='401') return tr('Your session has expired. Reload the page and sign in again.','Phiên đăng nhập đã hết hạn. Tải lại trang và đăng nhập lại.');
@@ -3825,6 +3844,7 @@ const dvPrev = cur => { const old = dvOld(cur);
 async function saveMachine(m, editId, out){
   const sb = window.__sb; if(!sb) throw {code:'nodb'};
   const cur = editId ? DATA.find(x=>x._id===editId) : null;
+  if(editId && !dOwn(cur)) throw ownDeny();                              // 🔒 sửa máy không phải của mình: không ghi, không gửi yêu cầu (admin / chưa có cột 30: luôn qua)
   if(cur && (cur._locked || cur.ten==='🔒')) throw {code:'locked'};     // máy có nhóm chưa giải mã được: ghi lại sẽ đè nhóm đó bằng giá trị trống
   const old = cur ? dvOld(cur) : null;
   // phân quyền trường: trường không được sửa lấy giá trị cũ (máy mới: bỏ). Hình thức mua / loại tiền không mã hoá → bỏ hẳn (không gửi = giữ, không "xác nhận")
@@ -3832,8 +3852,9 @@ async function saveMachine(m, editId, out){
     m = permKeep('delivery', Object.assign({}, m), old, dEdRow);
     ['hinh_thuc_mua','gia_tien_te'].forEach(k=>{ if(!dE(k)) delete m[k]; });
   }
-  // ✎ Editor phụ trách (migration 30): người không phải admin luôn tự gán Họ tên của mình — hệ thống gán, không qua permKeep; chưa có Họ tên → không gửi (giữ cũ)
-  if(hasED() && !PERM.isAdmin()){ const me = edSelf(); if(me) m.ed_phutrach = me; else delete m.ed_phutrach; }
+  // ✎ Editor phụ trách (migration 30), người không phải admin: máy MỚI (➕ / 📋) tự gán Họ tên của mình (chưa có Họ tên → không gửi);
+  // sửa máy có sẵn → không bao giờ gửi trường này (máy đã là của họ; lúc ghi thật r0 lấy lại giá trị đang có nên gói mã hoá không mất)
+  if(hasED() && !PERM.isAdmin()){ const me = editId ? '' : edSelf(); if(me) m.ed_phutrach = me; else delete m.ed_phutrach; }
   // hàng chờ duyệt (migration 26, change_req.js): editor gửi yêu cầu thay vì ghi. Chờ CR dò bảng xong rồi mới quyết định (không lưu thẳng chỉ vì chưa tải xong).
   // before = giá trị hiện tại cùng các khoá; before + payload cùng chuẩn hoá như toRow (dvNorm) để cũ → mới không có dòng (trống) → 0 giả
   if(window.CR && !PERM.isAdmin()) await CR.loaded;
@@ -4075,10 +4096,8 @@ function quAskLd(items, go){
 }
 async function quSaveOne(x,ch){
   const sb = window.__sb; if(!sb) throw {code:'nodb'};
-  // ✎ người không phải admin lưu ⚡ → tự gán Editor phụ trách = Họ tên của họ (nhóm editor: SEAL bật chỉ gửi s_editor, không đụng s_person). Đã đúng tên → không gửi;
-  // dòng 🔒 không gán (để ngày vẫn lưu được như trước)
-  const me = edSelf();
-  if(me && Object.keys(ch).length && unescH(x.ed_phutrach||'') !== me && !(CRYPTO.on && (x.ten==='🔒' || x._locked))) ch = Object.assign({}, ch, { ed_phutrach: me });
+  // 🔒 người không phải admin chỉ ⚡ / ✅ máy mình là Editor phụ trách (dOwn); không còn tự gán ed_phutrach ở đây (2026-12-01)
+  if(!dOwn(x)) throw ownDeny();
   const TXT = QU_TEXT.concat(['ed_phutrach']);       // trường chữ mã hoá
   const upd = {};
   Object.keys(ch).forEach(k=>{ if(!TXT.includes(k)) upd[k] = ch[k]; });
@@ -4354,7 +4373,8 @@ function acDraw(){
   AC.fp.forEach(f=>{ try{ f.destroy(); }catch(e){} }); AC.fp = [];
   const rows = acRows(), t = DM.todayIso();
   quEl('acBody').innerHTML = rows.map(x=>`<tr class="${AC.sel.has(x._id)?'on':''}" data-id="${x._id}">
-      <td><input type="checkbox" class="acc" data-id="${x._id}"${AC.sel.has(x._id)?' checked':''} aria-label="${tr('Confirm','Xác nhận')}"></td>
+      <td>${dOwn(x) ? `<input type="checkbox" class="acc" data-id="${x._id}"${AC.sel.has(x._id)?' checked':''} aria-label="${tr('Confirm','Xác nhận')}">`
+        : `<input type="checkbox" class="acc" data-id="${x._id}" disabled title="${escH(dOwnWhy(x))}" aria-label="${escH(dOwnWhy(x))}">`}</td>
       <td class="m">${x.ten}</td><td>${x.noilapdat||'—'}</td><td data-pd="supplier">${x.ncc||'—'}</td>
       <td>${fmtD(x.vedukienn)}</td><td class="n">${acPast(x)} ${tr('d','ngày')}</td>
       <td><input class="acd" id="acd_${x._id}" value="${AC.date[x._id]||x.vedukienn}"></td>
@@ -4367,7 +4387,7 @@ function acDraw(){
   acCount();
 }
 function acCount(){
-  const n = acAll().filter(x=>AC.sel.has(x._id)).length;
+  const n = acAll().filter(x=>AC.sel.has(x._id) && dOwn(x)).length;
   quEl('acCnt').textContent = tr(`${n} selected · only ticked rows are saved`,`Đã chọn ${n} máy · chỉ lưu dòng được tích`);
   quEl('acSave').disabled = !n;
   quEl('acSave').textContent = tr(`💾 Save ${n} machine(s)`,`💾 Lưu ${n} máy`);
@@ -4378,7 +4398,7 @@ const canGate = a => window.__role === 'admin' || (window.__perms != null && PER
 window.acOpen = () => {
   if(!canGate('confirm')) return;
   const all = acAll();
-  AC.sel = new Set([...AC.sel].filter(id=>all.some(x=>x._id===id)));
+  AC.sel = new Set([...AC.sel].filter(id=>all.some(x=>x._id===id && dOwn(x))));
   mTitle.textContent = tr(`✅ Confirm arrival at plant (${all.length} overdue)`, `✅ Xác nhận ngày về NM (${all.length} máy quá hạn)`);
   mSub.innerHTML = tr('Machines past their expected arrival date with no actual arrival date yet. Tick the machines that really arrived and check the date (default = expected date). Only ticked rows are saved.',
                       'Máy đã qua ngày dự kiến về nhưng chưa có Ngày máy về NM TT. Tích máy đã thực sự về và kiểm tra ngày (mặc định = ngày dự kiến). Chỉ dòng được tích mới được lưu.');
@@ -4400,15 +4420,15 @@ window.acOpen = () => {
       <button type="button" class="nbtn2" id="acSave"></button></div>`;
   openM(1);
   quEl('acSite').onchange = e => { AC.site = e.target.value; acDraw(); };
-  quEl('acPick').onclick = () => { const n = Math.max(0, +quEl('acN').value || 0); acRows().forEach(x=>{ if(acPast(x) > n) AC.sel.add(x._id); }); acDraw(); };
-  quEl('acAllB').onclick = () => { acRows().forEach(x=>AC.sel.add(x._id)); acDraw(); };
+  quEl('acPick').onclick = () => { const n = Math.max(0, +quEl('acN').value || 0); acRows().filter(dOwn).forEach(x=>{ if(acPast(x) > n) AC.sel.add(x._id); }); acDraw(); };
+  quEl('acAllB').onclick = () => { acRows().filter(dOwn).forEach(x=>AC.sel.add(x._id)); acDraw(); };     // 🔒 chỉ máy của mình
   quEl('acNone').onclick = () => { acRows().forEach(x=>AC.sel.delete(x._id)); acDraw(); };
   quEl('acXls').onclick = () => { try{ quToast('⬇️ ' + escH(acExport(acRows()))); }catch(e){ quToast('⚠️ ' + escH(e.message)); } };
   quEl('acBody').addEventListener('change', e=>{ const c = e.target.closest('.acc'); if(!c) return;
     c.checked ? AC.sel.add(c.dataset.id) : AC.sel.delete(c.dataset.id); c.closest('tr').classList.toggle('on', c.checked); acCount(); });
   quEl('acSave').onclick = () => {
     const t = DM.todayIso();
-    const plan = acAll().filter(x=>AC.sel.has(x._id)).map(x=>({ x, d: AC.date[x._id] || x.vedukienn }));
+    const plan = acAll().filter(x=>AC.sel.has(x._id) && dOwn(x)).map(x=>({ x, d: AC.date[x._id] || x.vedukienn }));     // 🔒 máy khác (chọn sót) không ghi
     const bad = plan.filter(p=>!p.d || p.d > t);
     if(bad.length){ quEl('quMsg').style.color = 'var(--red)'; quEl('quMsg').textContent = tr(`${bad.length} row(s) have no date or a future date.`,`${bad.length} dòng thiếu ngày hoặc ngày ở tương lai.`); return; }
     if(!plan.length) return;
@@ -4631,6 +4651,7 @@ const ldLeftOver = x => !x.venm_tt && !x.ma_may ? INST_KEYS.filter(k=>x[k]) : []
 const canClearLd = () => dW('quick') && INST_KEYS.every(k=>dE(k));
 window.clearLdLeft = id => {
   const x = DATA.find(d=>d._id===id), ld = x ? ldLeftOver(x) : []; if(!ld.length || !canClearLd()) return;
+  if(!dOwn(x)){ ownDeny(); return; }       // 🔒 máy không phải của mình
   confirmBox({ title: tr('Clear the leftover installation dates?','Xoá ngày lắp đặt còn sót?'),
     sub: `<b>${x.ten}</b><br>` + tr('The machine has no actual arrival date, so these dates are no longer valid:','Máy chưa có Ngày máy về NM TT nên các ngày này không còn đúng:') + '<br>' + ld.map(k=>quLbl(k)+' '+fmtD(x[k])).join(' · '),
     ok: tr('🧹 Clear','🧹 Xoá'),
@@ -4646,12 +4667,12 @@ if(window.__role === 'admin' && window.__sb){
   window.__sb.from('machines').select('id', { count:'exact', head:true }).is('ma_may', null).not('venm_tt', 'is', null)
     .then(r => { if(!r.error && r.count) quEl('btnMc').hidden = false; });
 }
-window.quickEdit = i => { const x = DATA[i]; if(x && dW('quick')) quForm([x]); };
+window.quickEdit = i => { const x = DATA[i]; if(!x || !dW('quick')) return; if(!dOwn(x)){ ownDeny(); return; } quForm([x]); };
 /* chọn nhiều: ô chọn ở đầu dòng, ô ở tiêu đề = chọn / bỏ chọn mọi máy đang lọc (mọi trang) */
 window.quSync = rows => {
   const on = dW('quick'); quEl('quTh').hidden = !on;
   if(!on){ quEl('quBar').hidden = true; return; }
-  const ids = rows.map(x=>x._id), n = ids.filter(id=>QU_SEL.has(id)).length;
+  const ids = rows.filter(dOwn).map(x=>x._id), n = ids.filter(id=>QU_SEL.has(id)).length;     // 🔒 chỉ tính máy chọn được
   quEl('quAll').checked = ids.length>0 && n===ids.length; quEl('quAll').indeterminate = n>0 && n<ids.length;
   quEl('quAll').title = tr('Select all filtered machines','Chọn mọi máy đang lọc');
   quEl('quBar').hidden = !QU_SEL.size;
@@ -4661,7 +4682,12 @@ window.quSync = rows => {
 };
 window.quClear = () => { QU_SEL.clear(); render(); };
 window.quBatch = () => {
-  const list = DATA.filter(x=>QU_SEL.has(x._id)); if(!list.length || !dW('quick')) return;
+  const all = DATA.filter(x=>QU_SEL.has(x._id)); if(!all.length || !dW('quick')) return;
+  // 🔒 chỉ máy của mình (ô tick máy khác đã khoá; chọn sót / chọn trước khi đổi người phụ trách → bỏ ra, báo số máy)
+  const list = all.filter(dOwn), skip = all.length - list.length;
+  if(skip){ all.filter(x=>!dOwn(x)).forEach(x=>QU_SEL.delete(x._id)); quSync(filtered());
+    quToast(tr(`🔒 Skipped ${skip} machine(s) where you are not the editor in charge`,`🔒 Bỏ qua ${skip} máy bạn không phải Editor phụ trách`)); }
+  if(!list.length) return;
   quForm(list);
 };
 tb.addEventListener('change', e=>{
@@ -4672,7 +4698,7 @@ tb.addEventListener('change', e=>{
 quEl('quAll').addEventListener('click', e=>e.stopPropagation());
 quEl('quAll').addEventListener('change', ()=>{
   const rows = filtered();
-  rows.forEach(x=> quEl('quAll').checked ? QU_SEL.add(x._id) : QU_SEL.delete(x._id));
+  rows.forEach(x=> quEl('quAll').checked && dOwn(x) ? QU_SEL.add(x._id) : QU_SEL.delete(x._id));     // 🔒 chọn hết = máy của mình
   render();
 });
 quSync(filtered());
@@ -4765,6 +4791,7 @@ function confirmBox(o){
 }
 window.editMachine = i => {
   const x = DATA[i]; if(!x || !dW('edit')) return;
+  if(!dOwn(x)){ ownDeny(); return; }       // 🔒 máy không phải của mình
   mBg.classList.remove('show');
   resetAddForm();
   const set = (id,v)=>{ const el=document.getElementById(id); if(el) el.value = (v==null?'':v); };
@@ -4795,6 +4822,7 @@ window.editMachine = i => {
 let CR_DEL_BUSY = false;     // chặn bấm 2 lần khi đang gửi yêu cầu xoá
 window.askDelete = async i => {
   const x = DATA[i]; if(!x || !dW('delete')) return;
+  if(!dOwn(x)){ ownDeny(); return; }       // 🔒 máy không phải của mình: không hỏi, không gửi yêu cầu
   if(window.CR && !PERM.isAdmin()) await CR.loaded;     // chờ CR dò bảng xong rồi mới quyết định gửi duyệt hay xoá thẳng
   if(window.CR && CR.must('delivery', 'delete')){      // hàng chờ duyệt: editor gửi yêu cầu xoá, máy vẫn hiện tới khi admin duyệt
     confirmBox({ title:tr('Send a delete request?','Gửi yêu cầu xoá?'), sub:`<b>${x.ten}</b><br>${tr('The machine stays in the list until an admin approves the request.','Máy vẫn còn trong danh sách cho tới khi admin duyệt yêu cầu.')}`, ok:tr('📨 Send request','📨 Gửi yêu cầu'),
@@ -4936,7 +4964,7 @@ function payErrText(e){
 }
 window.showPayments = async (i, editId) => {
   const x = DATA[i]; if(!x || !PERM.act('delivery','payment') || !dS('value')) return;   // chỉ người có nút 💳 (viewer không bao giờ); lịch thanh toán toàn số tiền → cần xem được nhóm Giá trị
-  const sb = window.__sb, canW = !!window.__canWrite;
+  const sb = window.__sb, canW = !!window.__canWrite && dOwn(x);     // 🔒 máy không phải của mình: chỉ xem lịch thanh toán
   mTitle.textContent = tr('💳 Payments: ', '💳 Thanh toán: ') + unescH(x.ten);
   mSub.textContent = tr('Loading…', 'Đang tải…');
   mBody.innerHTML = ''; openM(1);
