@@ -1130,7 +1130,11 @@ label:has(> .cb-src){position:relative}
   #tb td,#mmTb td{padding-top:0;padding-bottom:0;vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
   #tb td.name,#mmTb td.name{max-width:300px}
   #tb td small,#mmTb td small{overflow:hidden;text-overflow:ellipsis}
-  #tb .st-cell{flex-direction:row;flex-wrap:wrap;align-items:center;gap:2px 4px;width:212px}
+  #tb .st-cell{flex-direction:column;flex-wrap:nowrap;align-items:flex-start;gap:2px;width:100%;max-width:100%}   /* 2 trạng thái → 2 dòng (cột hẹp lại, 2026-12-01) */
+  #tb td[data-pd="status"]{overflow:hidden}
+  #tb .st-cell{gap:1px}
+  #tb .st-cell .badge,#tb .st-cell .badge.sm{font-size:10.5px;padding:1px 7px;line-height:1.2;min-height:0}   /* 2–3 nhãn xếp dọc vẫn vừa 1 dòng bảng (48px) */
+  #tb td[data-pd="status"] .badge{white-space:nowrap;line-height:1.2;vertical-align:middle}
   #tb .st-cell .badge.sm{margin-top:0}
   /* Tiến độ nhiều cột: gọn lại để không phải cuộn ngang */
   #p3 thead th{padding-left:6px;padding-right:6px;letter-spacing:0;font-size:10.5px}
@@ -1150,7 +1154,7 @@ label:has(> .cb-src){position:relative}
    Chữ dài 1 dòng + "…" (rê chuột thấy đủ — page_fit.js). Chỉ máy tính (cùng @media khối trên); điện thoại / màn thấp giữ như cũ. ===== */
 @media(min-width:1100px) and (min-height:640px){
   #p3 .tablewrap > table,#c2 .tablewrap > table{table-layout:fixed;width:100%;min-width:0}
-  #p3 thead th,#c2 thead th{white-space:normal;overflow:hidden;text-overflow:ellipsis;overflow-wrap:break-word;line-height:1.25;vertical-align:bottom}
+  #p3 thead th,#c2 thead th{white-space:normal;overflow:hidden;text-overflow:ellipsis;overflow-wrap:break-word;line-height:1.25;vertical-align:middle}
   #tb td,#tb td.name,#mmTb td,#mmTb td.name{max-width:none;min-width:0}
   #tb td small,#mmTb td small{display:block;max-width:100%;white-space:nowrap}
   #mmTb td.name small.nm-alias{max-width:100%}
@@ -1165,7 +1169,7 @@ label:has(> .cb-src){position:relative}
   #p3 th[data-s="vnd"]{width:84px}
   #p3 th[data-s="usd"]{width:92px}
   #p3 th[data-s="dathang"],#p3 th[data-s="vekh"],#p3 th[data-s="vedukienn"]{width:84px}
-  #p3 th[data-s="status"]{width:226px}
+  #p3 th[data-s="status"]{width:180px}
   #p3 th[data-s="danhgia"]{width:128px}
   /* Danh mục */
   #c2 th[data-ms="company_code"]{width:76px}
@@ -1178,6 +1182,13 @@ label:has(> .cb-src){position:relative}
   #c2 th[data-ms^="value_"]{width:150px}
   #c2 th[data-ms="lifecycle_status"]{width:150px}
 }
+/* Màn rộng (≥1600px): tiêu đề cột 1 dòng (không trồi sụt) — nới cột tiền / ngày cho vừa nhãn dài nhất */
+@media(min-width:1600px) and (min-height:640px){
+  #p3 thead th,#c2 thead th{white-space:nowrap}
+  #p3 th[data-s="vnd"]{width:104px}
+  #p3 th[data-s="usd"]{width:104px}
+  #p3 th[data-s="dathang"],#p3 th[data-s="vekh"],#p3 th[data-s="vedukienn"]{width:104px}
+}
 /* Tiến độ 1100–1439px (14 cột): chữ / lề ô nhỏ hơn một chút để Tên máy còn chỗ mà không cuộn ngang (từ 1240px) */
 @media(min-width:1100px) and (max-width:1439px) and (min-height:640px){
   #p3 .tablewrap > table{min-width:1150px}
@@ -1185,13 +1196,13 @@ label:has(> .cb-src){position:relative}
   #tb td{padding-left:4px;padding-right:4px;font-size:11.5px}
   #tb td .badge{font-size:10.5px;padding:2px 6px;gap:4px}
   #tb td .badge.sm{font-size:10px;padding:1px 5px}
-  #tb .st-cell{width:196px}
+  #tb .st-cell{width:100%}
   #p3 th.qu-h{width:66px}
   #p3 th[data-s="sl"]{width:32px}
   #p3 th[data-s="vnd"]{width:66px}
   #p3 th[data-s="usd"]{width:76px}
   #p3 th[data-s="dathang"],#p3 th[data-s="vekh"],#p3 th[data-s="vedukienn"]{width:72px}
-  #p3 th[data-s="status"]{width:204px}
+  #p3 th[data-s="status"]{width:176px}
   #p3 th[data-s="danhgia"]{width:110px}
 }
 </style>
@@ -1356,8 +1367,8 @@ label:has(> .cb-src){position:relative}
           <th class="qu-h" id="quTh" hidden><input type="checkbox" id="quAll"></th>
           <th data-s="ten" data-pd="name">Machine</th><th data-s="sl" data-pd="qty">Qty</th><th data-s="noilapdat" data-pd="location">Site</th>
           <th data-s="ncc" id="thNcc" data-pd="supplier">Supplier</th><th data-s="xuatxu" data-pd="origin">Origin</th><th data-s="phutrach" data-pd="person">Person in charge</th>
-          <th data-s="vnd" data-pd="value">Unit price (VND)</th><th data-s="usd" data-pd="value">Unit price (USD)</th>
-          <th data-s="dathang" data-pd="dates">Order date</th><th data-s="vekh" data-pd="dates">Planned arrival</th><th data-s="vedukienn" data-pd="dates">Expected at plant</th>
+          <th data-s="vnd" data-pd="value">Value (VND)</th><th data-s="usd" data-pd="value">Value (USD)</th>
+          <th data-s="dathang" data-pd="dates">Order date</th><th data-s="vekh" data-pd="dates">Planned arrival</th><th data-s="vedukienn" data-pd="dates">Arrival date</th>
           <th data-s="status" data-pd="status">Status</th><th data-s="danhgia" data-pd="status">Rating</th>
         </tr></thead>
         <tbody id="tb"></tbody>
@@ -7332,11 +7343,11 @@ const STATIC_VI = new Map([
   ['Origin','Xuất xứ'],
   ['Person in charge','Người phụ trách'],
   ['Editor in charge','Editor phụ trách'],
-  ['Unit price (VND)','Đơn giá (VNĐ)'],
-  ['Unit price (USD)','Đơn giá (USD)'],
+  ['Value (VND)','Giá trị (VNĐ)'],
+  ['Value (USD)','Giá trị (USD)'],
   ['Order date','Ngày đặt hàng'],
   ['Planned arrival','Về theo KH'],
-  ['Expected at plant','Dự kiến về NM'],
+  ['Arrival date','Ngày máy về'],
   ['Status','Trạng thái'],
   ['Rating','Đánh giá'],
   ['➕ Add new machine','➕ Nhập máy mới'],
