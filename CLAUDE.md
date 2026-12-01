@@ -41,7 +41,7 @@ file không có cột "ID hệ thống" khi app đã có dữ liệu → chặn.
   Ngày chạy thử TT > hôm nay chỉ là kế hoạch: `s.trialPlan = true`, máy vẫn `installing`, chi tiết ghi "(kế hoạch — sau hôm nay)",
   thanh mốc hiện "(dk)", không ghi mốc `installed` sang Danh mục. `testing` là bậc riêng ở mọi nơi (lọc Danh sách, Tổng quan, phễu,
   Phân tích, xuất file); riêng Danh mục không có `testing` nên đồng bộ thành `installing`. Test: `e2e_trial_test.py`.
-  Cảnh báo: `wait_install` (về > `APP_CONFIG.INSTALL_WAIT_DAYS` ngày — mặc định 30 trong config.js — chưa có ngày lắp đặt nào),
+  Cảnh báo: `wait_install` (về > `APP_CONFIG.INSTALL_WAIT_DAYS` ngày — config.js đặt 5 (user chọn 2026-12-01; code mặc định 30 nếu thiếu) — chưa có ngày lắp đặt nào),
   `late_accept` (quá Ngày nghiệm thu KH, chưa nghiệm thu). Có ngày lắp đặt mà mất `venm_tt` → không tính giai đoạn, cảnh báo ⚠.
 - Không nằm trong `REC_KEYS` (form Sửa không ghi đè). `ghichu_ld` nằm trong `SEC.machines.f`: mọi chỗ mã hoá lại `sec`
   (saveMachine, nạp Excel, Cập nhật nhanh, cắt tên) phải đưa ghi chú đang có vào gói, nếu không sẽ mất ghi chú.

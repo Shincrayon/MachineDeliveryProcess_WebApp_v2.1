@@ -3488,7 +3488,7 @@ const INST_STAGE = s => s.stage==='installing' || s.stage==='testing' || s.stage
 function stCell(x){
   const s = DM.installStatus(x), main = INST_STAGE(s)
     ? `<span class="badge b-${s.stage}"${s.trialPlan ? ` title="${tr(`Test run planned ${fmtD(x.chaythu_tt)}`,`Kế hoạch chạy thử ${fmtD(x.chaythu_tt)}`)}"` : ''}>${ILBL[s.stage]}</span>` : `<span class="badge b-${x.status}">${LBL[x.status]}</span>`;
-  const al = (s.waitInstall ? `<span class="badge sm b-wait_install" title="${tr(`Arrived ${s.waitDays} days ago, no installation date yet`,`Về ${s.waitDays} ngày, chưa có ngày lắp đặt`)}">⏰ ${ILBL.wait_install}</span>` : '')
+  const al = (s.waitInstall ? `<span class="badge sm b-wait_install" title="${tr(`Arrived ${s.waitDays} days ago, no installation date yet`,`Về ${s.waitDays} ngày, chưa có ngày lắp đặt`)}">⏰ ${tr('Not installed','Chưa lắp đặt')}</span>` : '')
            + (s.lateAccept ? `<span class="badge sm b-late_accept" title="${tr(`Planned commissioning ${fmtD(x.nghiemthu_kh)}`,`Nghiệm thu KH ${fmtD(x.nghiemthu_kh)}`)}">⚠ ${ILBL.late_accept} +${s.lateDays}${tr('d',' ngày')}</span>` : '')
            + (s.lost ? `<span class="badge sm b-overdue" title="${INST_LOST()}">⚠ ${tr('no arrival date','mất ngày về')}</span>` : '');
   return al ? `<div class="st-cell">${main}${al}</div>` : main;
