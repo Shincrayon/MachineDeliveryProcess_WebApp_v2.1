@@ -41,6 +41,8 @@
   SEAL.fields = t => [].concat(...gs(t).map(g => GROUPS[t][g]));
   SEAL.groupOf = (t, f) => gs(t).find(g => GROUPS[t][g].includes(f)) || null;
   SEAL.colFields = t => SEAL.fields(t).filter(f => !SEAL.noCol[t].has(f));      // trường có cột gốc thật trên máy chủ
+  /* điều kiện dùng chung của mọi đường ghi: đã mở khoá mã hoá VÀ máy chủ có cột s_* của bảng (28a) → niêm phong theo nhóm */
+  SEAL.sealOn = t => typeof CRYPTO !== 'undefined' && !!CRYPTO.on && !!SEAL.on[t];
   /* CHỈ lỗi "thiếu cột": 42703 / PGRST204 / câu báo nêu đúng cột s_* hoặc ed_phutrach "does not exist". Lỗi chung (PGRST002 "schema cache"
      lúc máy chủ nạp lại lược đồ, quyền, mạng…) KHÔNG tính — tránh đặt nhầm noCol / broken (broken = từ chối mọi lần ghi bảng đó cả phiên). */
   const noColErr = e => !!e && (e.code === '42703' || e.code === 'PGRST204' || /\b(s_[a-z_]+|ed_phutrach)\b.*does not exist/i.test(String(e.message || '')));

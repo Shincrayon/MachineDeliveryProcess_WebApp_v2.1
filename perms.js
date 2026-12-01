@@ -18,7 +18,7 @@
   const ACT = {
     export: A('export', 'Export Excel', 'Xuất Excel', false),
     add: A('add', 'Add', 'Thêm', true), edit: A('edit', 'Edit', 'Sửa', true), delete: A('delete', 'Delete', 'Xoá', true),
-    import: A('import', 'Import Excel', 'Nạp Excel', true), quick: A('quick', 'Quick update', 'Cập nhật nhanh', true),
+    quick: A('quick', 'Quick update', 'Cập nhật nhanh', true),     // 📂 Nạp Excel (import) đã bỏ khỏi bảng tick: chỉ admin (PERM.act với khoá lạ)
     clone: A('clone', 'Clone', 'Nhân bản', true), split: A('split', 'Split', 'Tách máy', true),
     confirm: A('confirm', 'Confirm arrival', 'Xác nhận về', true),
     arrange: A('arrange', 'Arrange (drag & drop)', 'Sắp xếp (kéo thả)', true), payment: A('payment', 'Payments', 'Thanh toán', true)

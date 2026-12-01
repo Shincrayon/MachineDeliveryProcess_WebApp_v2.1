@@ -49,7 +49,8 @@
     missing: L('the row no longer exists', 'dòng không còn'),
     sec: L('the old package (sec) changed or was not converted', 'gói cũ (sec) bị đổi hoặc chưa chuyển'),
     '*': L('the sealed columns are not in the new format', 'các cột niêm phong không đúng định dạng mới'),
-    pc: L('the encrypted column values in the backup cannot be opened', 'không mở được giá trị cột gốc đã mã hoá trong file')
+    pc: L('the encrypted column values in the backup cannot be opened', 'không mở được giá trị cột gốc đã mã hoá trong file'),
+    backup_cols: L('the backup was made with a different set of columns than the current data (unknown or missing field)', 'file sao lưu có bộ cột khác dữ liệu hiện tại (thừa hoặc thiếu trường)')
   });
   const why = code => { const m = WHY()[code]; return m ? m + ' (' + code + ')' : L('server error: ', 'lỗi máy chủ: ') + code; };
 
@@ -88,16 +89,30 @@
     let v;
     try { v = await CRYPTO.decObj(r.pc); } catch (e) { throw refuse('bad_backup'); }
     if (!v || typeof v !== 'object') throw refuse('bad_backup');
-    const F = SEAL.fields(t), out = Object.assign({}, r);
+    const F = SEAL.colFields(t), out = Object.assign({}, r);
     delete out.pc;
-    Object.keys(v).forEach(k => { if (!F.includes(k)) throw refuse('bad_backup'); out[k] = v[k]; });
+    /* tập khoá phải khớp các trường có cột gốc (như packRow đọc ra). Riêng trường cột tuỳ chọn (SEAL.OPT, vd ed_phutrach — migration 30)
+       được phép thiếu: file sao lưu làm TRƯỚC khi có cột đó → cột giữ nguyên giá trị hiện tại (dạng nhóm: cột gốc luôn trống), ghi lại vào __oldCols.
+       Thừa khoá / thiếu trường khác → 'backup_cols', không đoán (khôi phục không ghi gì) */
+    const K = Object.keys(v), OPT = (SEAL.OPT && SEAL.OPT[t]) || [];
+    if (K.some(k => !F.includes(k))) throw refuse('backup_cols');
+    const miss = F.filter(f => !K.includes(f));
+    if (miss.some(f => !OPT.includes(f))) throw refuse('backup_cols');
+    K.forEach(k => { out[k] = v[k]; });
+    if (miss.length) Object.defineProperty(out, '__oldCols', { value: miss, enumerable: false });
     return out;
   }
+  /* ngày tự tính trước khi ghi (chỉ để cảnh báo lệch). Số dòng không khớp count máy chủ (PostgREST cắt bớt) → m.partial = true:
+     vẫn ghi (chỉ là cảnh báo) nhưng báo rõ "không kiểm được hết" thay vì im lặng bỏ qua dòng thiếu */
   async function derivedNow(sb, t) {
     const D = DERIVED[t]; if (!D.length) return null;
+    const head = await sb.from(t).select('id', { count: 'exact', head: true });
+    if (head.error) throw head.error;
     const { data, error } = await sb.from(t).select(['id'].concat(D).join(','));
     if (error) throw error;
-    return new Map((data || []).map(r => [r.id, r]));
+    const m = new Map((data || []).map(r => [r.id, r]));
+    m.partial = typeof head.count !== 'number' || head.count !== m.size;
+    return m;
   }
   const driftOf = (t, before, after) => (DERIVED[t] || []).filter(f => before && after && J(before[f]) !== J(after[f]))
     .map(f => ({ field: f, a: before[f], b: after[f] }));
@@ -171,6 +186,7 @@
   /* ---------- 4. Ghi ---------- */
   SEALT.convert = async (sb, table, todo, onStep) => {
     const out = { done: [], stopped: null, drift: [] };
+    stopReq = false;                       // ✕ bấm từ đây (cả lúc còn đang đọc) đều được giữ tới vòng ghi
     try { gate(table); } catch (e) { out.stopped = { id: null, reason: e.code }; return out; }
     const list = todo || [];
     const np = list.find(x => !PROVEN.has(x));
@@ -179,7 +195,8 @@
     const C = SEAL.cols(table), D = DERIVED[table];
     let before;
     try { before = await derivedNow(sb, table); } catch (e) { out.stopped = { id: null, reason: String(e.message || e.code || e) }; return out; }
-    stopReq = false; selfWrite(true);
+    if (before && before.partial) out.driftIncomplete = true;
+    selfWrite(true);
     try {
       for (let i = 0; i < list.length; i++) {
         const x = list[i];
@@ -244,7 +261,8 @@
   }
   SEALT.checkFile = data => { try { checkFile(data); return true; } catch (e) { return false; } };
   SEALT.restore = async (sb, data, opts) => {
-    const out = { restored: 0, same: 0, changedSince: [], stopped: null, missing: [], drift: [] };
+    const out = { restored: 0, same: 0, changedSince: [], stopped: null, missing: [], drift: [], oldCols: [] };
+    stopReq = false;                       // ✕ trong pha đọc / mở pc vẫn có hiệu lực: vòng ghi kiểm stopReq trước mỗi dòng
     let t;
     try { t = checkFile(data); gate(t); } catch (e) { out.stopped = { id: null, reason: e.code || 'bad_file' }; return out; }
     const confirmChanged = !!(opts && opts.confirmChanged);
@@ -253,10 +271,11 @@
     try {
       live = new Map((await readAll(sb, t, D)).map(r => [r.id, r]));
       for (const r0 of data.rows) rows.push(await expand(t, r0));         // mở hết pc TRƯỚC khi ghi dòng nào: 1 dòng hỏng → không ghi gì
+      out.oldCols = [...new Set(rows.flatMap(r => r.__oldCols || []))];   // file cũ hơn cột mới: các cột này giữ nguyên giá trị hiện tại
     } catch (e) { out.stopped = { id: null, reason: e.code || String(e.message || e) }; return out; }
     const sameVals = async (a, b) => { const x = await SEAL.openRow(a), y = await SEAL.openRow(b);
       return !x.__locked && !y.__locked && F.every(f => J(x[f]) === J(y[f])); };
-    stopReq = false; selfWrite(true);
+    selfWrite(true);
     try {
       for (const r of rows) {
         const Lr = live.get(r.id);
@@ -342,6 +361,9 @@
   const short = i => `<code>${esc(String(i || '').slice(0, 8))}</code>`;
   const idList = ids => ids.slice(0, 50).map(short).join(' ') + (ids.length > 50 ? ' …' : '');
   const errText = e => (e && e.code && WHY()[e.code]) ? why(e.code) : esc((e && (e.message || e.code)) || e);
+  const partHtml = r => !r || !r.driftIncomplete ? '' : `<div id="sealtDriftPart" style="color:var(--amber)">⚠ ${L(
+      'Could not read the planned dates of every row before writing (row count does not match the server) — date changes may not all be listed above.',
+      'Không đọc đủ ngày dự kiến của mọi dòng trước khi ghi (số dòng không khớp máy chủ) — có thể chưa liệt kê hết dòng bị đổi ngày ở trên.')}</div>`;
   const driftHtml = (list, id) => !list || !list.length ? '' : `<div id="${id}" style="color:var(--amber)">⚠ ${L(
       `${new Set(list.map(d => d.id)).size} row(s): the server recalculated planned dates / rating while saving (not caused by the encryption, nothing is blocked):`,
       `${new Set(list.map(d => d.id)).size} dòng: máy chủ tự tính lại ngày dự kiến / đánh giá khi lưu (không do mã hoá, không chặn gì):`)}
@@ -427,9 +449,9 @@
           const at = r.stopped.at || (r.done.length + 1);
           $('sealtWriteMsg').innerHTML = `<span style="color:var(--amber)">⏸ ${L(`Stopped at row ${at}/${k}`, `Dừng ở dòng ${at}/${k}`)} (${short(r.stopped.id)}: ${esc(why(r.stopped.reason))}).
             ${L(`${r.done.length} done; the remaining ${k - r.done.length} are not converted yet.`, `${r.done.length} xong; còn lại ${k - r.done.length} chưa chuyển.`)}
-            ${L('Start again from step 1 to finish the rest.', 'Làm lại từ bước 1 để chuyển nốt.')}</span>` + driftHtml(r.drift, 'sealtDriftW');
+            ${L('Start again from step 1 to finish the rest.', 'Làm lại từ bước 1 để chuyển nốt.')}</span>` + driftHtml(r.drift, 'sealtDriftW') + partHtml(r);
         } else {
-          $('sealtWriteMsg').innerHTML = `✓ ${L(`Written ${r.done.length}/${k} rows.`, `Đã ghi ${r.done.length}/${k} dòng.`)}` + driftHtml(r.drift, 'sealtDriftW');
+          $('sealtWriteMsg').innerHTML = `✓ ${L(`Written ${r.done.length}/${k} rows.`, `Đã ghi ${r.done.length}/${k} dòng.`)}` + driftHtml(r.drift, 'sealtDriftW') + partHtml(r);
           st.done = true; $('sealtVer').disabled = false;
         }
         await refreshApp(t);
@@ -505,6 +527,9 @@
       SEALT.lastRestore = r;
       let h = `<div>✓ ${L('Restored', 'Đã khôi phục')} <b>${r.restored}</b> · ${L('already same as file', 'đã giống file')} ${r.same}${r.missing.length ? ` · ${L('no longer exist', 'không còn')} ${r.missing.length}` : ''}</div>`;
       if (r.stopped) h += `<div id="sealtRsStop" style="color:var(--red)">⛔ ${L('Stopped at', 'Dừng ở')} ${short(r.stopped.id)}: ${esc(why(r.stopped.reason))}</div>`;
+      if (r.oldCols && r.oldCols.length) h += `<div id="sealtRsOld" style="color:var(--muted)">ℹ ${L(
+        `The backup is older than the new column(s) ${r.oldCols.join(', ')} — those columns keep their current values.`,
+        `File sao lưu cũ hơn cột mới ${r.oldCols.join(', ')} — các cột này sẽ giữ nguyên giá trị hiện tại.`)}</div>`;
       h += driftHtml(r.drift, 'sealtRsDrift');
       if (r.changedSince.length && !confirmed && !r.stopped) {
         h += `<div id="sealtRsChanged" style="color:var(--amber)">⚠ ${L(`${r.changedSince.length} row(s) were edited after the backup and were NOT written`, `${r.changedSince.length} dòng bị sửa sau sao lưu, CHƯA ghi`)}:

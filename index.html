@@ -1144,6 +1144,56 @@ label:has(> .cb-src){position:relative}
   #tb td{max-width:170px}
   #tb td.name{max-width:300px}
 }
+/* ===== Độ rộng cột cố định (2026-11-30, user chọn B): đổi trang / bộ lọc / ẩn cột theo quyền không làm cột co giãn.
+   table-layout:fixed, độ rộng đặt trên th: cột số / ngày / tiền / nhãn = px (đủ chỗ "20/04/2027", "98,8 tỷ", "3,200,000$", nhãn dài nhất);
+   cột chữ = %; Tên máy không đặt → lấy phần còn lại (rộng nhất). Cột ẩn (permCss display:none) không chiếm cột nào, Tên máy tự nhận phần dư.
+   Chữ dài 1 dòng + "…" (rê chuột thấy đủ — page_fit.js). Chỉ máy tính (cùng @media khối trên); điện thoại / màn thấp giữ như cũ. ===== */
+@media(min-width:1100px) and (min-height:640px){
+  #p3 .tablewrap > table,#c2 .tablewrap > table{table-layout:fixed;width:100%;min-width:0}
+  #p3 thead th,#c2 thead th{white-space:normal;overflow:hidden;text-overflow:ellipsis;overflow-wrap:break-word;line-height:1.25;vertical-align:bottom}
+  #tb td,#tb td.name,#mmTb td,#mmTb td.name{max-width:none;min-width:0}
+  #tb td small,#mmTb td small{display:block;max-width:100%;white-space:nowrap}
+  #mmTb td.name small.nm-alias{max-width:100%}
+  /* Tiến độ */
+  #p3 th.qu-h{width:70px}
+  #tb td.qu-c{text-overflow:clip}
+  #p3 th[data-s="sl"]{width:40px}
+  #p3 th[data-s="noilapdat"]{width:4.5%}
+  #p3 th[data-s="ncc"]{width:9%}
+  #p3 th[data-s="xuatxu"]{width:6%}
+  #p3 th[data-s="phutrach"]{width:8%}
+  #p3 th[data-s="vnd"]{width:84px}
+  #p3 th[data-s="usd"]{width:92px}
+  #p3 th[data-s="dathang"],#p3 th[data-s="vekh"],#p3 th[data-s="vedukienn"]{width:84px}
+  #p3 th[data-s="status"]{width:226px}
+  #p3 th[data-s="danhgia"]{width:128px}
+  /* Danh mục */
+  #c2 th[data-ms="company_code"]{width:76px}
+  #c2 th[data-ms="area_code"]{width:9%}
+  #c2 th[data-ms="line_name"]{width:11%}
+  #c2 th[data-ms="group_name"]{width:8%}
+  #c2 th[data-ms="supplier_name"]{width:11%}
+  #c2 th[data-ms="manufacturer"]{width:9%}
+  #c2 th[data-ms="quantity"]{width:52px}
+  #c2 th[data-ms^="value_"]{width:150px}
+  #c2 th[data-ms="lifecycle_status"]{width:150px}
+}
+/* Tiến độ 1100–1439px (14 cột): chữ / lề ô nhỏ hơn một chút để Tên máy còn chỗ mà không cuộn ngang (từ 1240px) */
+@media(min-width:1100px) and (max-width:1439px) and (min-height:640px){
+  #p3 .tablewrap > table{min-width:1150px}
+  #p3 thead th{padding-left:4px;padding-right:4px;font-size:10px}
+  #tb td{padding-left:4px;padding-right:4px;font-size:11.5px}
+  #tb td .badge{font-size:10.5px;padding:2px 6px;gap:4px}
+  #tb td .badge.sm{font-size:10px;padding:1px 5px}
+  #tb .st-cell{width:196px}
+  #p3 th.qu-h{width:66px}
+  #p3 th[data-s="sl"]{width:32px}
+  #p3 th[data-s="vnd"]{width:66px}
+  #p3 th[data-s="usd"]{width:76px}
+  #p3 th[data-s="dathang"],#p3 th[data-s="vekh"],#p3 th[data-s="vedukienn"]{width:72px}
+  #p3 th[data-s="status"]{width:204px}
+  #p3 th[data-s="danhgia"]{width:110px}
+}
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@600&subset=vietnamese&display=swap">
@@ -3527,7 +3577,7 @@ window.showDetail = i => {
   const ins = DM.installStatus(x);
 
   mTitle.textContent = [dS('code') && x.ma_may, dS('name') && unescH(x.ten)].filter(Boolean).join(' · ');
-  mSub.innerHTML = (window.CR ? CR.badge('delivery', x._id) : '') + (!dS('status') ? '' : `<span class="badge b-${INST_STAGE(ins) ? ins.stage : x.status}" style="font-size:10.5px;padding:2px 8px">${INST_STAGE(ins) ? ILBL[ins.stage] : LBL[x.status]||tr('Unknown','Chưa xác định')}</span>
+  mSub.innerHTML = (window.CR ? CR.slot('delivery', x._id) : '') + (!dS('status') ? '' : `<span class="badge b-${INST_STAGE(ins) ? ins.stage : x.status}" style="font-size:10.5px;padding:2px 8px">${INST_STAGE(ins) ? ILBL[ins.stage] : LBL[x.status]||tr('Unknown','Chưa xác định')}</span>
     &nbsp;${tr('Rating','Đánh giá')}: <b style="color:${dgColor}">${dgT(x.danhgia)}</b>
     &nbsp;·&nbsp; `) + (!dS('dates') ? '' : `${x.daysleft==null ? tr('no arrival date yet','chưa có ngày về')
       : x.status==='arrived' ? tr(`arrived ${Math.abs(x.daysleft)} days ago`,`đã về ${Math.abs(x.daysleft)} ngày trước`)
@@ -3596,7 +3646,7 @@ window.showDetail = i => {
         : `<div class="m-ok">✅ ${tr(`No delay note.`,`Không có giải trình.`)}</div>`}
     </div>`}
     <div class="dt-actions">
-      ${window.CR && CR.mine('delivery', x._id).length ? `<button class="nbtn2 ghost" onclick="CR.view('delivery','${x._id}')">${tr(`⏳ View request`,`⏳ Xem yêu cầu`)}</button>` : ''}
+      ${window.CR ? CR.viewBtn('delivery', x._id) : ''}
       ${window.__role==='admin' ? `<button class="nbtn2 ghost" onclick="showHistory(${i})">${tr(`🕘 History`,`🕘 Lịch sử`)}</button>` : ''}
       ${PERM.act('delivery','payment') && dS('value') ? `<button class="nbtn2 ghost" onclick="showPayments(${i})">${tr(`💳 Payments`,`💳 Thanh toán`)}</button>` : ''}
       ${dW('delete') ? `<button class="nbtn2 ghost" onclick="askDelete(${i})">${tr(`🗑 Delete machine`,`🗑 Xoá máy`)}</button>` : ''}
@@ -3763,9 +3813,9 @@ function dvDerive(m, id){
     String(m.workingday||'no').toLowerCase(), start, act);
   return { vekh: serialToISO(c.veKH), vedukienn: serialToISO(c.veNM), danhgia: c.dg };
 }
-/* giá trị hiện tại của 1 máy cho form / yêu cầu (chữ đã bỏ thoát HTML; CTM cũ 'sonagytm'; loại tiền như curLoad) */
 /* getter chung cho __seal(…, cur, dvGet): giá trị hiện tại của DATA (chữ đã bỏ thoát HTML, tiền là số) */
 const dvGet = (x, k) => (k==='vnd'||k==='usd') ? (Number(x[k])||0) : unescH(x[k]||'');
+/* giá trị hiện tại của 1 máy cho form / yêu cầu (chữ đã bỏ thoát HTML; CTM cũ 'sonagytm'; loại tiền như curLoad) */
 const dvOld = cur => k => cur[k] === undefined ? null : typeof cur[k] === 'string' ? unescH(cur[k]) : cur[k];
 const dvPrev = cur => { const old = dvOld(cur);
   return k => k === 'sonagyctm' ? (old(k) ?? old('sonagytm')) : k === 'gia_tien_te' ? (old(k) || (+cur.usd > 0 ? 'USD' : 'VND')) : old(k); };
@@ -3908,7 +3958,9 @@ function quDerive(m, ship){
 /* Đổi ngày xuất xưởng khi máy CHƯA có cập cảng và về NM TT: ngày dự kiến về NM = xuất xưởng + TG đi tàu TT + TG lãnh máy TT (TT trống / 0 -> KH)
    (giống form Sửa / file Root data) và Đánh giá tính lại theo KH (vekh: KH mới nếu ngày đặt hàng cũng đổi).
    Trigger chỉ tính ngày về khi có cập cảng / về NM TT nên giữ nguyên giá trị app gửi. Đã có ngày thực tế phía sau,
-   hoặc xoá ngày xuất xưởng -> không đổi ngày về. Đổi TG đi tàu / lãnh máy TT (chưa cập cảng, đã có xuất xưởng) cũng tính lại như vậy. */
+   hoặc xoá ngày xuất xưởng -> không đổi ngày về. Đổi TG đi tàu / lãnh máy TT (chưa cập cảng, đã có xuất xưởng) cũng tính lại như vậy.
+   Migration 29: CHƯA có xuất xưởng mà đổi Ngày NCC xác nhận chế tạo (ngay_xn_ct) / Ngày tạm ứng TT → ngày về NM = mốc (xác nhận chế tạo,
+   không có thì tạm ứng TT) + CTM + đi tàu + lãnh máy TT (calcCore); đã có xuất xưởng thì 2 ô này không làm tính lại. */
 function quShip(x, ch, vekh){
   const xx = !!ch.xuatxuong && ch.xuatxuong !== (x.xuatxuong||null), tt = 'ditautt' in ch || 'lanhtt' in ch;
   const st = hasXN() && ('ngay_xn_ct' in ch || 'tamungtt' in ch);      // migration 29: đổi mốc bắt đầu (chỉ tác dụng khi chưa có xuất xưởng)
@@ -4038,7 +4090,7 @@ async function quSaveOne(x,ch){
   if(txt.length){
     // giải trình / ghi chú lắp đặt / editor phụ trách là trường nhạy cảm
     if(CRYPTO.on && (x.ten==='🔒' || x._locked)) throw {code:'locked'};
-    if(CRYPTO.on && SEAL.on.machines){
+    if(SEAL.sealOn('machines')){
       // dạng nhóm: chỉ gửi trường chữ vừa sửa → __seal chỉ niêm phong nhóm "notes" (dòng còn sec cũ: đủ nhóm + sec null); ngày không đụng cột mã hoá
       const part = {}; txt.forEach(k=>{ part[k] = ch[k]; });
       Object.assign(upd, await window.__seal('machines', part, x, dvGet));
@@ -4502,14 +4554,15 @@ async function mcRun(){
   const sb = window.__sb, msg = quEl('quMsg');
   quEl('mcSave').disabled = true; window.__selfWriting = true;
   const tFail = [];
-  // 1) cắt khoảng trắng tên: mã hoá lại cả gói sec, chỉ tên đổi; kiểm tra version
+  // 1) cắt khoảng trắng tên, kiểm tra version. Nhóm bật: chỉ niêm phong lại nhóm "name" (dòng còn sec cũ: đủ nhóm + sec null);
+  //    nhóm chưa bật: mã hoá lại cả gói sec, chỉ tên đổi
   for(const [n,o] of MC.trim.entries()){
     msg.style.color = 'var(--muted)'; msg.textContent = tr(`Trimming names ${n+1}/${MC.trim.length}…`,`Đang cắt khoảng trắng tên ${n+1}/${MC.trim.length}…`);
     try{
       if(o.r.__locked || o.r._locked || o.r.ten==='🔒') throw { code:'locked' };     // nhóm hỏng: không ghi đè bằng giá trị trống
       const rawGet = (c, k) => (k==='vnd'||k==='usd') ? (Number(c[k])||0) : (c[k]==null ? '' : String(c[k]));   // o.r là dòng đã mở (chưa thoát HTML), không dùng dvGet
       let upd;
-      if(CRYPTO.on && SEAL.on.machines){
+      if(SEAL.sealOn('machines')){
         upd = Object.assign({ ten: '' }, await window.__seal('machines', { ten: o.raw.trim() }, o.r, rawGet));    // chỉ nhóm "name" (dòng còn sec cũ: đủ nhóm + sec null)
       } else {
         const s = {}; SEC.machines.f.forEach(k=>{ s[k] = rawGet(o.r, k); });
@@ -5244,7 +5297,7 @@ async function mmImport(J){
         manager:m.manager, equipment_type:m.equipment_type, source_ref:m.source_ref, sort_order:m.sort_order };
       if(m.parent && !row.parent_machine_id){ row.role = 'main'; }      // cha không có trong file: để máy độc lập
       if(MM.hasGroups) row.code_temp = true;                            // mã trong file chưa phải số kế toán
-      newM.push(await seal('mmtb_machines', row, CRYPTO.on && SEAL.on.mmtb_machines ? null : undefined));      // nạp mới = đủ nhóm
+      newM.push(await seal('mmtb_machines', row, SEAL.sealOn('mmtb_machines') ? null : undefined));      // nạp mới = đủ nhóm
     }
     await ins('mmtb_machines', newM);
     await ins('delivery_milestones', (J.milestones || []).filter(x=>macId.has(x.machine_code))
@@ -5498,7 +5551,7 @@ window.mmShow = id => {
   const cap = x.capacity_value != null ? N(x.capacity_value, 3) + ' ' + E(x.capacity_unit || '') : '—';
   const ch = (kids.get(x.id) || []);
   mTitle.textContent = mS('name') ? x.name : (mS('code') ? x.machine_code : '');
-  mSub.innerHTML = (window.CR ? CR.badge('mmtb', x.id) : '') + [mS('code') && E(x.machine_code), mS('location') && (E(x.company_code) + (x.area_name ? ' · ' + E(x.area_name) : '')), mS('status') && badge(x.lifecycle_status),
+  mSub.innerHTML = (window.CR ? CR.slot('mmtb', x.id) : '') + [mS('code') && E(x.machine_code), mS('location') && (E(x.company_code) + (x.area_name ? ' · ' + E(x.area_name) : '')), mS('status') && badge(x.lifecycle_status),
     mS('classify') && (ROLEL[x.role] || '')].filter(Boolean).join(' · ') + (x.needs_info && mS('status') ? ' ' + NEEDS() : '');
   const trk = x.tracking_machine_id
     ? `<a class="cs-link" onclick="window.__goTracking('${x.tracking_machine_id}')">${E(x.tracking_code || tr('(no code yet)','(chưa có mã)'))} ↗</a>`
@@ -5536,7 +5589,7 @@ window.mmShow = id => {
       ch.map(c=>`<a onclick="mmShow('${c.id}')">↳ ${E(c.machine_code)} — ${E(c.name)}</a>`).join('')}</div></div>` : ''}
     ${x.notes && mS('notes') ? `<div class="dt-sec"><h5>${tr('Notes','Ghi chú')}</h5><div class="m-gt" style="white-space:pre-wrap">${E(x.notes)}</div></div>` : ''}
     <div class="dt-actions">
-      ${window.CR && CR.mine('mmtb', x.id).length ? `<button class="nbtn2 ghost" onclick="CR.view('mmtb','${x.id}')">${tr('⏳ View request','⏳ Xem yêu cầu')}</button>` : ''}
+      ${window.CR ? CR.viewBtn('mmtb', x.id) : ''}
       ${window.__role==='admin' ? `<button class="nbtn2 ghost" onclick="mmHistory('${x.id}')">${tr('🕘 History','🕘 Lịch sử')}</button>` : ''}
       ${PERM.act('mmtb','delete') ? `<button class="nbtn2 ghost" onclick="mmDelete('${x.id}')">${tr('🗑 Delete machine','🗑 Xoá máy')}</button>` : ''}
                 ${PERM.act('mmtb','split') && splitMax(x) >= 2 ? `<button class="nbtn2 ghost" onclick="mmSplit('${x.id}')" title="${tr('Split into separate machines (e.g. same model installed in 2 places)','Tách thành nhiều máy riêng (VD 2 máy giống nhau lắp ở 2 nơi)')}">${tr('✂️ Split','✂️ Tách máy')}</button>` : ''}
@@ -5951,11 +6004,12 @@ const SPLIT_KEYS = ['area_id','line_id','parent_machine_id','quantity','contract
       source_ref "Tách từ <mã> · <nguồn>", chép mốc. opt.ids[i] = ID máy mới thứ i (duyệt: suy ra từ ID yêu cầu); máy có ID đó đã có
       (lần duyệt trước ghi được) → không thêm lần 2, chỉ ghi lại mốc (upsert, vô hại). opt.skipOrig = máy gốc đã ghi ở lần trước.
       opt.onMade(n) = số máy mới đã tạo (báo lỗi giữa chừng). Trả về [id máy gốc, ...id máy mới]. */
+window.__mmSplitWrite = (...a) => mmSplitWrite(...a);      // cho bài test (như window.__mmWrite)
 async function mmSplitWrite(x, plan, opt = {}){
   const sb = window.__sb; if(!sb) throw {};
   const withLoc = (notes, loc) => [notes, loc ? tr('Location: ','Vị trí: ') + loc : ''].filter(Boolean).join('\n') || null;
   const SF = SEC.mmtb_machines.f.filter(k => k in x), hasAmt = !!plan.hasAmt, news = plan.news || [];
-  const grp = !!(CRYPTO.on && SEAL.on.mmtb_machines);          // ghi theo nhóm (migration 28a): máy gốc chỉ gửi nhóm đổi, máy mới đủ nhóm
+  const grp = SEAL.sealOn('mmtb_machines');          // ghi theo nhóm (migration 28a): máy gốc chỉ gửi nhóm đổi, máy mới đủ nhóm
   if(grp && x.__locked) throw { code:'locked' };                // nhóm chưa giải mã được: không chép / không ghi đè
   // duyệt lại (skipOrig): máy gốc đã ghi ở lần trước nên notes đã có dòng "Vị trí: <vị trí máy gốc>" → bỏ dòng đó trước khi chép sang máy mới
   let notes0 = x.notes;
@@ -6131,7 +6185,7 @@ async function mmWrite(row, editId, ms){
   const sb = window.__sb; if(!sb) throw {};
   window.__selfWritingM = true;
   try{
-    const cur = editId ? byId.get(editId) : null, grp = !!(CRYPTO.on && SEAL.on.mmtb_machines);
+    const cur = editId ? byId.get(editId) : null, grp = SEAL.sealOn('mmtb_machines');
     if(grp && editId && !cur) throw { code:'conflict' };      // ghi theo nhóm cần bản hiện tại để biết nhóm nào đổi
     // đã bật nhóm: __seal chỉ trả nhóm có trường đổi (so với cur; thêm mới cur = null → đủ nhóm); không gộp lại row vì row còn bản rõ
     const r = grp ? await window.__seal('mmtb_machines', row, cur || null)
@@ -6176,6 +6230,7 @@ async function save(){
   if(window.m_alias) row.alias_names = val('m_alias') || null;   // migration 11; nằm trong sec — luôn gửi để không mất khi mã hoá lại
   const cur0 = editId ? byId.get(editId) : null;
   // trường mã hoá không có ô trong form (VD asset_code): giữ giá trị đang có — __seal chỉ niêm phong trường có trên dòng, thiếu là mất
+  // cố ý chỉ xét SEAL.on (không dùng SEAL.sealOn): khi chưa mở khoá mã hoá mà máy chủ đã có cột s_*, trước nay không chép thêm trường — giữ nguyên hành vi
   if(cur0 && !cur0.__locked && !SEAL.on.mmtb_machines) SEC.mmtb_machines.f.forEach(k=>{ if(!(k in row) && k in cur0) row[k] = cur0[k] ?? null; });   // nhóm đã bật: __seal tự giữ trường không đổi
   // phân quyền trường: trường không được sửa = giá trị cũ (Sửa) / bỏ để DB đặt mặc định (máy mới) — kể cả ô bị ép qua DOM
   if(!PERM.isAdmin()){
@@ -6277,6 +6332,7 @@ if(window.CR) CR.appliers.mmtb = {
   update: async (req, d) => {
     const p = (d && d.payload) || {}, row = Object.assign({}, p.row), cur = byId.get(req.target_id);
     // như save(): trường mã hoá thiếu trên dòng giữ giá trị hiện tại — __seal chỉ niêm phong trường có trên dòng, thiếu là mất
+    // như save(): cố ý chỉ xét SEAL.on (không dùng SEAL.sealOn) — giữ nguyên hành vi khi chưa mở khoá mã hoá
     if(cur && !cur.__locked && !SEAL.on.mmtb_machines) SEC.mmtb_machines.f.forEach(k=>{ if(!(k in row) && k in cur) row[k] = cur[k] ?? null; });
     const id = await mmWrite(row, req.target_id, p.ms || {});
     await reload(); return [id];
@@ -6757,7 +6813,7 @@ window.libEdit = (k, id) => {
         if(k==='units' && obj.name !== cur.name){        // đổi tên đơn vị -> đổi theo trên máy Danh mục (đơn vị nằm trong sec: mã hoá lại từng máy) + Loại thiết bị
           const SF = SEC.mmtb_machines.f;
           for(const x of MM.machines.filter(m=>m.capacity_unit === cur.name && !m.__locked)){
-            const grp = CRYPTO.on && SEAL.on.mmtb_machines;     // đã bật nhóm: chỉ gửi nhóm "capacity"; chưa bật: mã hoá lại cả gói sec
+            const grp = SEAL.sealOn('mmtb_machines');     // đã bật nhóm: chỉ gửi nhóm "capacity"; chưa bật: mã hoá lại cả gói sec
             const pk = {}; if(!grp) SF.forEach(f=>{ if(f in x) pk[f] = x[f] ?? null; }); pk.capacity_unit = obj.name;
             const { data: d3, error: e3 } = await sb.from('mmtb_machines').update(grp ? await window.__seal('mmtb_machines', pk, x) : await window.__seal('mmtb_machines', pk)).eq('id', x.id).eq('version', x.version == null ? 1 : x.version).is('deleted_at', null).select('id');
             if(e3) throw e3; if(!d3 || !d3.length) throw { code:'conflict' };
@@ -7034,7 +7090,7 @@ window.libLockRates = () => {
     try{
       for(const { x, r } of list){
         lkMsg.textContent = tr(`Saving ${n + 1}/${list.length}…`,`Đang ghi ${n + 1}/${list.length}…`);
-        const grp = CRYPTO.on && SEAL.on.mmtb_machines;      // đã bật nhóm: chỉ gửi nhóm "value"; chưa bật: mã hoá lại cả gói sec
+        const grp = SEAL.sealOn('mmtb_machines');      // đã bật nhóm: chỉ gửi nhóm "value"; chưa bật: mã hoá lại cả gói sec
         const pk = {}; if(!grp) SF.forEach(f=>{ if(f in x) pk[f] = x[f] ?? null; }); pk.locked_rate = Number(r.rate_to_vnd);
         const { data, error } = await sb.from('mmtb_machines').update(grp ? await window.__seal('mmtb_machines', pk, x) : await window.__seal('mmtb_machines', pk))
           .eq('id', x.id).eq('version', x.version == null ? 1 : x.version).is('deleted_at', null).select('id');
@@ -7526,7 +7582,7 @@ const SEC = {
 };
 /* mã hoá 1 dòng trước khi ghi (chỉ khi dòng có trường nhạy cảm; chưa bật mã hoá thì giữ nguyên) */
 window.__seal = async (table, row, cur, get) => {
-  if(CRYPTO.on && SEAL.on[table]){      // máy chủ có cột s_*: niêm phong theo nhóm (cur / get chỉ dùng ở nhánh này)
+  if(SEAL.sealOn(table)){      // máy chủ có cột s_*: niêm phong theo nhóm (cur / get chỉ dùng ở nhánh này)
     if(SEAL.broken[table]) throw { code:'seal_cols' };    // máy chủ thiếu cột niêm phong (vd 28a bản cũ chưa có s_editor): từ chối, không ghi
     return SEAL.sealGroups(table, row, cur, get);     // mọi đường ghi truyền cur (null = thêm mới / ghi đủ nhóm); thiếu cur mà nhóm chỉ có 1 phần trường → seal_partial
   }
@@ -7672,12 +7728,30 @@ async function cryptoGate(sb, role, card, email){
 
 /* ===== mã hoá dữ liệu đang lưu dạng thường (admin bấm 1 lần sau khi tạo mật khẩu dữ liệu) ===== */
 const ENC_TABLES = ['machines','mmtb_machines','suppliers','production_lines'];
+/* "cần mã hoá" = sec trống VÀ (bảng có cột nhóm) CÒN ÍT NHẤT 1 cột s_* trống. Dòng niêm phong dở (vài s_* có, nhóm khác còn chữ rõ ở cột gốc)
+   cũng tính: chỉ niêm phong các nhóm còn thiếu từ cột gốc của chính dòng đó (encMissing), nhóm đã có s_* giữ nguyên từng byte (không gửi lại) */
+const encMiss = (r, t) => SEAL.cols(t).filter(c => !r[c]);
+window.__needsEnc = (r, t) => !r.sec && (!SEAL.on[t] || encMiss(r, t).length > 0);
+async function encMissing(t, r){
+  const G = SEAL.GROUPS[t], B = SEAL.BLANK[t], out = {};
+  for(const g of Object.keys(G)){
+    if(r['s_' + g]) continue;                                          // nhóm đã niêm phong: không đụng
+    const o = {}; G[g].forEach(k => { o[k] = k in r ? r[k] : B[k]; });   // như sealAll: giá trị từ cột gốc (cột chưa có trên máy chủ → trống)
+    out['s_' + g] = await SEAL.encGroup(o);
+    G[g].forEach(k => { if(k in r) out[k] = B[k]; });                  // không để lại chữ rõ
+  }
+  return out;
+}
+window.__encMissing = encMissing;
 async function countPlain(sb){
   let n = 0;
   for(const t of ENC_TABLES){
-    let q = sb.from(t).select('id', { count:'exact', head:true }).is('sec', null);
-    if(SEAL.on[t]) q = q.is('s_name', null);               // dòng đã niêm phong theo nhóm (g1) không phải "chưa mã hoá"
-    const { count, error } = await q;
+    if(SEAL.on[t]){         // dòng đã niêm phong đủ nhóm (g1) không phải "chưa mã hoá"; dòng niêm phong dở vẫn tính
+      const { data, error } = await sb.from(t).select('id,sec,' + SEAL.cols(t).join(',')).is('sec', null);
+      if(!error) n += (data || []).filter(r => window.__needsEnc(r, t)).length;
+      continue;
+    }
+    const { count, error } = await sb.from(t).select('id', { count:'exact', head:true }).is('sec', null);
     if(!error) n += count || 0;
   }
   return n;
@@ -7688,11 +7762,10 @@ window.encryptExisting = async () => {
   try{
     const all = {};
     for(const t of ENC_TABLES){
-      let q = sb.from(t).select('*').is('sec', null);
-      if(SEAL.on[t]) q = q.is('s_name', null);
-      const { data, error } = await q;
+      const { data, error } = await sb.from(t).select('*').is('sec', null);
       if(error){ if(/does not exist|schema cache/i.test(error.message || '')) continue; throw error; }
-      all[t] = data || [];
+      all[t] = (data || []).filter(r => window.__needsEnc(r, t));
+      if(all[t].length && SEAL.on[t] && SEAL.broken[t]) throw { code:'seal_cols', message:'seal_cols' };   // máy chủ thiếu cột niêm phong: từ chối như __seal
     }
     // sao lưu bản chưa mã hoá về máy trước khi ghi đè
     const blob = new Blob([JSON.stringify(all, null, 1)], { type:'application/json' });
@@ -7702,11 +7775,18 @@ window.encryptExisting = async () => {
     let done = 0, total = Object.values(all).reduce((s,r)=>s+r.length, 0);
     for(const [t, rows] of Object.entries(all)){
       for(const r of rows){
-        const d = SEC[t], plain = {}; (SEAL.on[t] ? SEAL.fields(t) : d.f).forEach(k=>{ if(k in r) plain[k] = r[k]; });   // cột chưa có (chưa chạy migration) thì bỏ qua
-        if(t==='suppliers') plain.id = r.id;
-        const sealed = await window.__seal(t, plain, SEAL.on[t] ? null : undefined); delete sealed.id;
-        if(SEAL.on[t]) Object.keys(sealed).forEach(k=>{ if(k !== 'sec' && !k.startsWith('s_') && !(k in r)) delete sealed[k]; });   // cột chưa có (chưa chạy migration) thì không gửi
-        const { error } = await sb.from(t).update(sealed).eq('id', r.id);
+        let sealed, q;
+        if(SEAL.on[t]){
+          sealed = await encMissing(t, r);                              // chỉ nhóm còn thiếu; nhóm đã có s_* không gửi lại
+          q = sb.from(t).update(sealed).eq('id', r.id).is('sec', null);
+          Object.keys(sealed).filter(k => k.startsWith('s_')).forEach(c => { q = q.is(c, null); });   // ai vừa niêm phong nhóm đó → không ghi đè
+        } else {
+          const d = SEC[t], plain = {}; d.f.forEach(k=>{ if(k in r) plain[k] = r[k]; });   // cột chưa có (chưa chạy migration) thì bỏ qua
+          if(t==='suppliers') plain.id = r.id;
+          sealed = await window.__seal(t, plain); delete sealed.id;
+          q = sb.from(t).update(sealed).eq('id', r.id).is('sec', null);
+        }
+        const { error } = await q.select('id');
         if(error) throw error;
         done++; if(btn) btn.textContent = tr('Encrypting… ','Đang mã hoá… ') + done + '/' + total;
       }

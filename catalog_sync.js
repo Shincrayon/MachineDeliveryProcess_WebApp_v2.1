@@ -208,7 +208,7 @@ async function apply(p, C){
     let data, error;
     for(let i = 0; i < 3; i++){           // mã tạm ngẫu nhiên trùng (rất hiếm) -> cấp lại
       const row = Object.assign({ machine_code: window.__tempCode ? window.__tempCode(co.code) : co.code + '-' + Date.now() }, base);
-      ({ data, error } = await sb.from('mmtb_machines').insert(await window.__seal('mmtb_machines', row, typeof CRYPTO !== 'undefined' && CRYPTO.on && typeof SEAL !== 'undefined' && SEAL.on.mmtb_machines ? null : undefined)).select('id,machine_code').single());
+      ({ data, error } = await sb.from('mmtb_machines').insert(await window.__seal('mmtb_machines', row, typeof SEAL !== 'undefined' && SEAL.sealOn('mmtb_machines') ? null : undefined)).select('id,machine_code').single());
       if(!error || !(error.code === '23505' && /machine_code/.test(error.message || ''))) break;
     }
     if(error) throw error;
@@ -220,7 +220,7 @@ async function apply(p, C){
   const F = SECF();
   if(F.some(k => k in p.set)){            // trường nhạy cảm nằm trong sec: mã hoá lại cả gói, chỉ các trường vừa đổi
     // chỉ các trường có trên dòng (cột của migration chưa chạy thì bỏ qua — VD alias_names của migration 11)
-    if(typeof CRYPTO !== 'undefined' && CRYPTO.on && typeof SEAL !== 'undefined' && SEAL.on.mmtb_machines){      // đã bật nhóm: chỉ trường vừa đổi, __seal so với hồ sơ hiện tại (từ chối khi hồ sơ có nhóm hỏng)
+    if(typeof SEAL !== 'undefined' && SEAL.sealOn('mmtb_machines')){      // đã bật nhóm: chỉ trường vừa đổi, __seal so với hồ sơ hiện tại (từ chối khi hồ sơ có nhóm hỏng)
       const part = {}; F.forEach(k => { if(k in p.set) part[k] = p.set[k]; });
       F.forEach(k => { delete upd[k]; });                     // bản rõ không bao giờ đi theo: nhóm đổi → cột blank + s_*, nhóm không đổi → bỏ
       Object.assign(upd, await window.__seal('mmtb_machines', part, cat));
@@ -533,7 +533,8 @@ async function keepCat(d){                       // ghi giá trị Danh mục ng
   else ch[k] = d.cv;
   await writeTrack(x, ch);
 }
-/* ghi Tiến độ (ngoài tên máy): trường nhạy cảm nằm trong sec -> mã hoá lại cả gói như quSaveOne */
+/* ghi Tiến độ (ngoài tên máy). Nhóm bật (SEAL.sealOn): chỉ niêm phong lại nhóm có trường vừa đổi (dòng còn sec cũ: đủ nhóm + sec null);
+   nhóm chưa bật: trường nhạy cảm nằm trong sec -> mã hoá lại cả gói */
 async function writeTrack(x, ch){
   const sb = window.__sb; if(!sb) throw { code:'nodb' };
   if('ten' in ch) throw new Error('ten');
@@ -542,7 +543,7 @@ async function writeTrack(x, ch){
   if(F.some(k => k in ch)){
     if(typeof CRYPTO !== 'undefined' && CRYPTO.on && (x.ten === '🔒' || x._locked)) throw { code:'locked' };
     const get = (c, k) => (k === 'vnd' || k === 'usd') ? (Number(c[k]) || 0) : un(c[k]);
-    if(typeof CRYPTO !== 'undefined' && CRYPTO.on && typeof SEAL !== 'undefined' && SEAL.on.machines){
+    if(typeof SEAL !== 'undefined' && SEAL.sealOn('machines')){
       const part = {}; F.forEach(k => { if(k in ch) part[k] = ch[k]; });        // chỉ trường SEC vừa đổi: __seal chỉ niêm phong nhóm có trường đổi
       Object.assign(upd, await window.__seal('machines', part, x, get));
     } else {

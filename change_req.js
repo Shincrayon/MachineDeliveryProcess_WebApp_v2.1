@@ -107,6 +107,18 @@
   const minePending = (mod, targetId) => CR.pendingFor(mod, targetId).filter(r => String(r.requested_by || '').toLowerCase() === me());
   CR.badge = (mod, targetId) => CR.ready && CR.pendingFor(mod, targetId).length
     ? `<span class="cr-badge" title="${esc(tr('A change to this machine is waiting for admin approval', 'Có thay đổi của máy này đang chờ admin duyệt'))}">${esc(tr('⏳ Pending approval', '⏳ Chờ duyệt'))}</span>` : '';
+  /* popup chi tiết máy: nhãn ⏳ + nút "⏳ Xem yêu cầu" đặt trong chỗ có đánh dấu (data-crm / data-cri) để paintDetail vẽ lại khi danh sách yêu cầu đổi */
+  CR.slot = (mod, targetId) => `<span class="cr-slot" data-crm="${esc(mod)}" data-cri="${esc(targetId)}">${CR.badge(mod, targetId)}</span>`;
+  CR.viewBtn = (mod, targetId) => `<button type="button" class="nbtn2 ghost cr-view" data-crm="${esc(mod)}" data-cri="${esc(targetId)}"`
+    + `${minePending(mod, targetId).length ? '' : ' style="display:none"'} onclick="CR.view(this.dataset.crm, this.dataset.cri)">${esc(tr('⏳ View request', '⏳ Xem yêu cầu'))}</button>`;
+  /* popup chi tiết ĐANG MỞ (#mSub / #mBody của cửa sổ chung): vẽ lại nhãn + ẩn / hiện nút theo danh sách hiện tại — không đóng popup, không tải lại.
+     Popup khác (Yêu cầu của tôi, Chờ duyệt…) thay nội dung cửa sổ nên không còn chỗ đánh dấu → không làm gì. */
+  function paintDetail(){
+    const bg = document.getElementById('mBg'); if(!bg || !bg.classList.contains('show')) return;
+    bg.querySelectorAll('#mSub .cr-slot[data-crm]').forEach(el => { const h = CR.badge(el.dataset.crm, el.dataset.cri); if(el.innerHTML !== h) el.innerHTML = h; });
+    bg.querySelectorAll('#mBody .cr-view[data-crm]').forEach(el => { el.style.display = minePending(el.dataset.crm, el.dataset.cri).length ? '' : 'none'; });
+  }
+  CR.paintDetail = paintDetail;
 
   /* ---- mã hoá nội dung ---- */
   async function seal(o){ return hasCrypto() ? await CRYPTO.encObj(o) : 'plain:' + JSON.stringify(o); }
@@ -295,7 +307,8 @@
   };
 
   /* ---- nút thanh trên + popup "Yêu cầu của tôi" (editor). Admin: Task 4 (📝 Chờ duyệt). ---- */
-  CR.paint = () => {
+  CR.paint = () => { paintBtn(); paintDetail(); };
+  function paintBtn(){
     const b = document.getElementById('btnReq'); if(!b) return;
     if(isAdmin()){      // admin: "📝 N" yêu cầu chờ duyệt, ẩn khi N = 0
       const n = CR.ready ? CR.list.filter(r => r.status === 'pending').length : 0;
@@ -315,10 +328,11 @@
     if(b.textContent.replace(/\s+/g, ' ').trim() !== t) b.textContent = t;
     b.title = tr(`My requests (${n} pending)`, `Yêu cầu của tôi (${n} chờ duyệt)`);
     b.onclick = () => CR.openMine();
-  };
+  }
   function fire(){
     try{ if(window.__dRender) window.__dRender(); }catch(e){}
     CR.onChange.forEach(f => { try{ f(); }catch(e){} });
+    paintDetail();
   }
   async function refresh(){
     try{ await CR.load(); }catch(e){ console.warn('[Chờ duyệt] chưa tải lại được', e); }
