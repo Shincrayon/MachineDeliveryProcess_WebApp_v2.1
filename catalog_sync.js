@@ -172,6 +172,19 @@ function plan(x, C){
 }
 const planAll = (rows, C) => rows.map(x => plan(x, C));
 
+/* Người KHÔNG phải admin: đồng bộ chỉ ghi trạng thái + mốc của máy ĐÃ liên kết (A4 / Task 7) — không tạo hồ sơ, không đụng trường khác.
+   Máy chủ (28b) cũng chỉ cho non-admin ghi 4 cột này. Còn gì ngoài đó → 'held' (nằm hàng chờ, admin 🔄 Đồng bộ lại). */
+const SYNC_KEYS = ['lifecycle_status', 'commissioned_date', 'needs_info'];
+function narrow(p){
+  const q = Object.assign({}, p, { set: {}, ms: [], conflicts: p.conflicts });
+  if(p.action === 'create'){ q.action = 'held'; return q; }
+  if(!p.cat || p.action === 'skip') return p;
+  SYNC_KEYS.forEach(k => { if(k in p.set) q.set[k] = p.set[k]; });
+  q.ms = p.ms.slice();
+  q.action = Object.keys(q.set).length || q.ms.length ? 'update' : 'held';
+  return q;
+}
+
 /* ---------- ghi ---------- */
 const SECF = () => (typeof SEC !== 'undefined' && SEC.mmtb_machines) ? SEC.mmtb_machines.f : [];
 async function refreshCat(id){            // đọc lại 1 hồ sơ + mốc sau khi ghi, cập nhật window.__MMTB tại chỗ
@@ -243,7 +256,9 @@ async function apply(p, C){
    Trả { done:[{x,code,created}], failed:[{x,err}], conflicts } — người gọi tự báo. */
 async function syncMachines(list, opt){
   opt = opt || {};
-  const out = { done: [], failed: [], conflicts: 0, skipped: '' };
+  const out = { done: [], failed: [], held: [], conflicts: 0, skipped: '' };
+  const admin = !!(typeof PERM !== 'undefined' && PERM.isAdmin());
+  const mk = (x, C) => { const p = plan(x, C); return admin ? p : narrow(p); };
   if(!window.__canWriteM){ out.skipped = 'perm'; return out; }
   let C = ctx();
   if(!C){ out.skipped = 'no_catalog'; return out; }
@@ -251,8 +266,9 @@ async function syncMachines(list, opt){
   window.__selfWritingM = true;
   try{
     for(const x of list){
-      let p = plan(x, C);
+      let p = mk(x, C);
       out.conflicts += p.conflicts.length;
+      if(p.action === 'held'){ out.held.push(x); continue; }
       if(p.action !== 'create' && p.action !== 'update') continue;
       try{ const r = await apply(p, C); out.done.push({ x, code: r.code, created: r.created }); C = ctx(); }
       catch(err){
@@ -260,7 +276,7 @@ async function syncMachines(list, opt){
         // đọc lại hồ sơ, tính lại kế hoạch trên bản mới rồi thử 1 lần nữa
         if(err && err.code === 'conflict' && p.cat){
           try{
-            await refreshCat(p.cat.id); C = ctx(); p = plan(x, C);
+            await refreshCat(p.cat.id); C = ctx(); p = mk(x, C);
             if(p.action === 'create' || p.action === 'update'){ const r = await apply(p, C); out.done.push({ x, code: r.code, created: r.created }); C = ctx(); }
             continue;
           }catch(e2){ err = e2; }
@@ -563,6 +579,6 @@ async function writeTrack(x, ch){
   } finally { setTimeout(() => { window.__selfWriting = false; }, 1500); }
 }
 
-window.CS = { WAIT_DAYS, FIELD_L, parseCap, fold, ctx, plan, planAll, apply, syncMachines, afterSave, linkInfo, score, suggest, nameSim, pendingCount, writeTrack,
+window.CS = { WAIT_DAYS, FIELD_L, SYNC_KEYS, narrow, parseCap, fold, ctx, plan, planAll, apply, syncMachines, afterSave, linkInfo, score, suggest, nameSim, pendingCount, writeTrack,
               idle: () => chain.then(() => {}, () => {}) };
 })();

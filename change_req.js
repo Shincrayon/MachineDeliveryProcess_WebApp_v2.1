@@ -20,6 +20,11 @@
      base (tuỳ chọn, cạnh row) = các khoá applier cần dù editor không gửi (Tiến độ: REC_KEYS + nghiemthu_kh — saveMachine ghi cả dòng).
      CR.sync[mod](id | null) → đọc lại máy từ DB trước khi so (máy đã xoá → getter trả null; null = tải lại cả phân hệ, dùng cho Thêm).
      CR.derive[mod](merged, cur, before) → trường tự tính, chỉ gọi khi người khác đã đổi ô ngày (đầu vào) sau lúc gửi.
+   - CR.trim(mod, payload, before) → { payload, before, snap? } (Phase A Task 9, doSubmit gọi cho kind 'update' TRƯỚC khi gộp / niêm phong): yêu cầu Sửa chỉ mang khoá editor ĐỔI
+     (!same, không phải ô TT soft; Danh mục giữ { row, ms }, cắt cả hai — chỉ đổi mốc thì row = {}). Trường tự tính (CR.DERIVED) chỉ mang khi editor đổi ô ngày (edInputs).
+     snap = giá trị lúc gửi của đầu vào / trường tự tính yêu cầu KHÔNG mang (niêm phong cạnh payload / before, CR.open trả về, gộp: cũ nhất thắng) — chỉ để CR.merge biết
+     người khác đã đổi ô ngày sau lúc gửi → tính lại; không phải trường để ghi / so / hiện. Yêu cầu cũ (đủ trường, không snap) vẫn duyệt được. Duyệt yêu cầu đã cắt KHÔNG còn
+     đặt hinh_thuc_can_xn = false trừ khi hinh_thuc_mua có trong yêu cầu.
    - CR.plan(req, data, cur) → { changed, conflicts, gone, stale }: changed = khoá editor đổi (payload ≠ before, bỏ trường tự tính);
      conflicts = khoá thuộc changed mà hiện tại ≠ before và ≠ payload (cả 2 bên đổi); gone = máy không còn (Sửa / Xoá).
    - CR.approve(id, choices) — choices[k] = 'mine' (lấy của editor) | 'theirs' (giữ hiện tại); MỌI khoá xung đột phải có lựa chọn.
@@ -135,6 +140,7 @@
     }catch(e){ o = { payload: null, before: null, title: '', __locked: true }; }
     const out = { payload: o.payload == null ? null : o.payload, before: o.before == null ? null : o.before, title: o.title || '' };
     if(Array.isArray(o.replaced) && o.replaced.length) out.replaced = o.replaced;
+    if(o.snap && typeof o.snap === 'object') out.snap = o.snap;
     if(o.__locked) out.__locked = true;
     if(!out.__locked) cache.set(req.id, out);
     return out;
@@ -159,7 +165,13 @@
   async function doSubmit({ module, kind, target_id = null, base_version = null, payload = null, before = null, title = '' }){
     if(CR.missing || !sb()) throw { message: tr('The approval queue is not available.', 'Chưa có hàng chờ duyệt.') };
     // gộp với yêu cầu pending cũ của mình cùng máy (Sửa + Sửa → gộp theo trường; khác → thay như cũ nhưng ghi lại trong replaced)
-    let o = { payload, before, title }, merges = [], olds = [], readOk = false;
+    // Phase A Task 9: yêu cầu Sửa chỉ mang trường editor ĐỔI (+ trường tự tính khi đổi ô ngày) — gói niêm phong không còn chứa trường editor không đổi / không được xem
+    let snap;
+    if(kind === 'update' && payload && before){
+      try{ const t = CR.trim(module, payload, before); payload = t.payload; before = t.before; snap = t.snap; }
+      catch(e){ console.warn('[Chờ duyệt] chưa cắt được yêu cầu theo trường đổi — gửi bản đầy đủ', e); }
+    }
+    let o = { payload, before, title, snap }, merges = [], olds = [], readOk = false;
     // 🧩 Sắp xếp: không có target_id — gộp với yêu cầu Sắp xếp pending của mình CÙNG NHÀ MÁY (payload.company_id, đọc sau khi giải mã)
     const arr = kind === 'arrange' && !target_id && !!payload && !!payload.company_id;
     if((target_id || arr) && me()){
@@ -180,11 +192,12 @@
       }
       else for(const r of olds){
         let d = null; try{ d = await CR.open(r); }catch(e){}
-        const res = mergeOld(module, kind, o, r, d || { __locked: true });
+        const res = mergeOld(module, kind, o, r, d || { __locked: true }, target_id);
         o = res.o; if(res.info) merges.push(res.info);
       }
     }
     const sealed = { payload: o.payload, before: o.before, title: o.title };
+    if(o.snap && Object.keys(o.snap).length) sealed.snap = o.snap;
     if(o.replaced && o.replaced.length) sealed.replaced = o.replaced;
     const sec = await seal(sealed);
     const { data, error } = await sb().from('change_requests')
@@ -412,12 +425,35 @@
   /* editor có thật sự đổi ô ngày (đầu vào của trường tự tính) không — 1B (user chọn 2026-11-25): không đổi thì khi duyệt GIỮ NGUYÊN
      các trường tự tính đang có (không ghi lại theo công thức như form Sửa), và không hiện chúng trong cũ → mới */
   const edInputs = (mod, b, p) => (INPUTS[mod] || []).some(k => (k in p) && !same(p[k], b[k]) && !isSoft(mod, k, b, p));
+  /* Danh mục: dựng lại { row, ms } từ bản đã trải 1 tầng (CR.flat) */
+  const unFlat = x => { const row = {}, ms = {};
+    Object.keys(x).forEach(k => { if(k.startsWith('ms.')) ms[k.slice(3)] = x[k]; else row[k] = x[k]; }); return { row, ms }; };
+  /* Phase A Task 9: yêu cầu Sửa chỉ chứa trường editor ĐỔI. payload / before giữ khoá k khi !same(p[k], b[k]) và không phải ô TT soft;
+     thêm trường tự tính (CR.DERIVED) có trong payload khi editor đổi ô ngày (edInputs; 1B: không đổi ô ngày → bỏ, duyệt giữ giá trị hiện tại).
+     Danh mục giữ dạng { row, ms } (cắt cả row và ms). Không có before (Thêm) → nguyên văn. CR.plan / CR.merge không đổi: bản ghi duyệt = cur.base ∪ payload,
+     trường thiếu lấy giá trị hiện tại. Yêu cầu cũ (đủ trường) vẫn duyệt đúng — plan chỉ tính khoá khác before. */
+  CR.trim = (mod, payload, before) => {
+    if(!payload || !before) return { payload, before };
+    const shaped = x => mod === 'mmtb' && !!x && typeof x === 'object' && ('row' in x || 'ms' in x);
+    const p = CR.flat(mod, payload) || {}, b = CR.flat(mod, before) || {}, der = CR.DERIVED[mod] || new Set();
+    const ed = edInputs(mod, b, p), np = {}, nb = {}, snap = {};
+    Object.keys(p).forEach(k => {
+      if(der.has(k) ? !ed : (same(p[k], b[k]) || isSoft(mod, k, b, p))) return;
+      np[k] = p[k]; if(k in b) nb[k] = b[k];
+    });
+    // snap = giá trị lúc gửi của đầu vào + trường tự tính mà yêu cầu KHÔNG mang: chỉ để CR.merge biết người khác đã đổi ô ngày sau lúc gửi
+    // (trước đây suy từ before đầy đủ) → tính lại trường tự tính. Không phải trường để ghi / so / hiện.
+    (INPUTS[mod] || []).concat([...der]).forEach(k => { if((k in b) && !(k in nb)) snap[k] = b[k]; });
+    const out = { payload: shaped(payload) ? unFlat(np) : np, before: shaped(before) ? unFlat(nb) : nb };
+    if(Object.keys(snap).length) out.snap = snap;
+    return out;
+  };
   /* gửi lại khi đã có yêu cầu pending của mình cùng máy (doSubmit). o = { payload, before, title, replaced? } của lần gửi mới (có thể đã gộp
      với yêu cầu mới hơn), r / d = yêu cầu cũ + nội dung giải mã. Sửa + Sửa → gộp theo trường: khoá cũ đổi mà mới không đổi → lấy giá trị cũ
      (payload + before của yêu cầu cũ); cả 2 đổi → mới thắng (cũ vào dropped). Khác (có Xoá, không giải mã được…) → thay như cũ, chỉ ghi replaced.
      Trường tự tính: mang ô ngày cũ sang mà lần mới không đổi ô ngày nào → lấy luôn trường tự tính của yêu cầu cũ; cả 2 đổi ô ngày khác nhau
      → tính lại (CR.derive) từ bản đã gộp. Ô TT "soft" (đi theo KH) vẫn đi theo KH của bản gộp. Trả { o, info } (info = cho thông báo, null khi không gộp). */
-  function mergeOld(mod, kind, o, r, d){
+  function mergeOld(mod, kind, o, r, d, tid){
     const prev = Array.isArray(d.replaced) ? d.replaced : [], later = Array.isArray(o.replaced) ? o.replaced : [];
     const base = { id: r.id, at: r.created_at };
     if(kind !== 'update' || r.kind !== 'update' || d.__locked || !d.payload || !o.payload)
@@ -438,13 +474,18 @@
     if(kept.some(k => (INPUTS[mod] || []).includes(k))){
       if(!edInputs(mod, nb0, np0)) der.forEach(k => { if(k in op) np[k] = op[k]; if(k in ob) nb[k] = ob[k]; });
       else if(CR.derive[mod]){
-        try{ const dd = CR.derive[mod](np, nb, nb) || {}; Object.keys(dd).forEach(k => { if(der.has(k)) np[k] = dd[k]; }); }
+        try{
+          // Tiến độ: payload / before chỉ có trường đổi → tính trên bản hiện tại + bản gộp (thiếu ngày đặt hàng / CTM… là sai ngày). Danh mục như cũ
+          const g = mod === 'delivery' && tid && CR.getters[mod] ? curRow(CR.getters[mod](tid)) : null;
+          const dd = (g ? CR.derive[mod](Object.assign({}, g, np), g, nb) : CR.derive[mod](np, nb, nb)) || {};
+          Object.keys(dd).forEach(k => { if(der.has(k)) np[k] = dd[k]; });
+        }
         catch(e){ console.warn('[Chờ duyệt] chưa tính lại được trường tự tính khi gộp', e); }
       }
     }
-    const un = x => { if(mod !== 'mmtb') return x; const row = {}, ms = {};
-      Object.keys(x).forEach(k => { if(k.startsWith('ms.')) ms[k.slice(3)] = x[k]; else row[k] = x[k]; }); return { row, ms }; };
-    return { o: { payload: un(np), before: un(nb), title: o.title,
+    const un = x => mod === 'mmtb' ? unFlat(x) : x;
+    const sn = Object.assign({}, o.snap || {}, d.snap || {});      // lúc gửi lần đầu thắng: so với hiện tại để biết người khác đã đổi ô ngày
+    return { o: { payload: un(np), before: un(nb), title: o.title, snap: Object.keys(sn).length ? sn : undefined,
                   replaced: prev.concat([Object.assign(base, { dropped, kept })], later) },
              info: { dropped, kept } };
   }
@@ -530,7 +571,8 @@
       if(pl.changed.includes(k)) out[k] = pl.conflicts.includes(k) && choices[k] === 'theirs' ? c[k] : p[k];
       else out[k] = k in c ? c[k] : p[k];
     });
-    const moved = (INPUTS[mod] || []).concat([...der]).some(k => k in b && !same(c[k], b[k]));
+    const sn = Object.assign({}, data.snap || {}, b);      // before (khoá yêu cầu mang) + snap (đầu vào / trường tự tính yêu cầu không mang)
+    const moved = (INPUTS[mod] || []).concat([...der]).some(k => k in sn && !same(c[k], sn[k]));
     if(!moved){                 // 1B: editor không đổi ô ngày → giữ trường tự tính hiện tại; có đổi → dùng giá trị editor
       const ed = edInputs(mod, b, p);
       der.forEach(k => { if(k in p) out[k] = ed || !(k in c) ? p[k] : c[k]; });

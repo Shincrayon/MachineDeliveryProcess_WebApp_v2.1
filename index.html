@@ -3312,7 +3312,7 @@ function plDrawScurve(ec, byId, C, ml){
 function plDrawLook(){
   plLookT.textContent = tr('🏗 Lookahead 90 days — site readiness', '🏗 90 ngày tới — sẵn sàng mặt bằng');
   const L = DM.lookahead(DATA, PL.ready, { days: 90, redDays: 14 }), RL = READY_L(), RS = READY_S();
-  const canW = !!window.__canWrite && !PL.err.ready;
+  const canW = !!window.__canWrite && !PL.err.ready && PERM.act('delivery','payment');     // checklist mặt bằng ghi theo quyền 💳 Thanh toán (khớp máy chủ)
   plLookS.innerHTML = `${L.length} ${tr('machines', 'máy')}` + (L.filter(o => o.red).length ? ` · <b style="color:var(--st-bad)">${L.filter(o => o.red).length} ${tr('not ready, ≤ 14 days', 'chưa sẵn sàng, còn ≤ 14 ngày')}</b>` : '');
   plLookL.innerHTML = ['done', 'in_progress', 'todo', 'na'].map(k => `<span><span class="pl-chip ${k}" style="padding:0 6px">${RS[k]}</span></span>`).join('') +
     (canW ? `<span>${tr('click a chip to change its status', 'bấm vào mục để đổi trạng thái')}</span>` : '');
@@ -3334,6 +3334,7 @@ function plDrawLook(){
   plLook.innerHTML = (PL.err.ready ? plLook.innerHTML : '') + body;
   const NEXT = { todo:'in_progress', in_progress:'done', done:'na', na:'todo' };
   plLook.querySelectorAll('button.pl-chip').forEach(b => b.onclick = async () => {
+    if(!PERM.act('delivery','payment')) return;
     if(!dOwn(DATA.find(d => d._id === b.dataset.m))){ ownDeny(); return; }     // 🔒 không ghi checklist máy người khác
     b.disabled = true;
     const row = { machine_id: b.dataset.m, item: b.dataset.it, status: NEXT[b.dataset.st] };
@@ -3381,7 +3382,7 @@ function plDrawCal(L){
 }
 /* sửa chi tiết checklist 1 máy: trạng thái, hạn, người phụ trách, ghi chú (người phụ trách + ghi chú mã hoá) */
 function plEditReady(mid){
-  const x = DATA.find(d => d._id === mid); if(!x) return;
+  const x = DATA.find(d => d._id === mid); if(!x || !PERM.act('delivery','payment')) return;
   if(!dOwn(x)){ ownDeny(); return; }       // 🔒 máy không phải của mình
   const RL = READY_L(), RS = READY_S(), cur = Object.fromEntries(PL.ready.filter(r => r.machine_id === mid).map(r => [r.item, r]));
   mTitle.textContent = tr('🏗 Site readiness: ', '🏗 Sẵn sàng mặt bằng: ') + unescH(x.ten);
@@ -3761,7 +3762,11 @@ function unescH(v){ return String(v==null?'':v).replace(/&quot;/g,'"').replace(/
 function dbErrText(e){
   if(e && e.code==='seal_cols') return tr('The server is missing an encrypted-group column (e.g. s_editor). An admin needs to run <b>supabase/migrations/20261127_28a_group_columns.sql</b> again. Nothing was saved.',
     'Máy chủ thiếu cột niêm phong theo nhóm (vd s_editor). Admin cần chạy lại file <b>supabase/migrations/20261127_28a_group_columns.sql</b>. Chưa ghi gì.');
-  const c = e && e.code;
+  const c = e && e.code, em = (e && e.message) || '';
+  // migration 28b (chặn ghi phía máy chủ): câu thân thiện thay lỗi thô
+  if(c==='42501' && /^Không được phép ghi: máy của editor khác/.test(em)) return tr('🔒 Another editor\'s machine — view only','🔒 Máy của editor khác — chỉ xem');
+  if(c==='42501' && /^Không được phép ghi/.test(em)) return tr('You are not allowed to change this directly. Use ✏️ Edit to send a request for admin approval.','Bạn không được sửa trực tiếp mục này. Hãy dùng ✏️ Sửa để gửi yêu cầu admin duyệt.');
+  if(c==='42501' && /Chỉ admin được nạp Excel/.test(em)) return tr('Only an admin can import Excel.','Chỉ admin được nạp Excel.');
   if(c==='conflict') return tr('Someone else just edited or deleted this machine. Press <b>🔄 Refresh</b> to see the latest version, then try again.','Máy này vừa được người khác sửa hoặc xoá. Bấm <b>🔄 Làm mới</b> để xem bản mới nhất rồi làm lại.');
   // migration 27: máy chủ chỉ cho admin xoá / khôi phục / xoá hẳn máy (editor gửi yêu cầu xoá để admin duyệt)
   if(c==='42501' && /Chỉ admin được (xoá|khôi phục)/.test((e && e.message) || '')) return tr('Only an admin can delete or restore machines. Send a delete request for an admin to approve.','Chỉ admin được xoá / khôi phục máy. Hãy gửi yêu cầu xoá để admin duyệt.');
@@ -4456,6 +4461,7 @@ window.acOpen = () => {
   acDraw();
 };
 async function acRun(plan){
+  if(!dE('venm_tt')) return;       // không sửa được nhóm ngày → không ghi (nút đã ẩn; gọi thẳng cũng chặn)
   quEl('acSave').disabled = true;
   window.__selfWriting = true;
   const res = [];
@@ -4474,7 +4480,7 @@ async function acRun(plan){
       <button type="button" class="nbtn2" onclick="mBg.classList.remove('show')">${tr('Close','Đóng')}</button></div>`;
   if(!bad) quToast(tr(`✅ Confirmed ${ok} machine(s)`,`✅ Đã xác nhận ${ok} máy`));
 }
-if(canGate('confirm')) quEl('btnAc').hidden = false;
+if(canGate('confirm') && dE('venm_tt')) quEl('btnAc').hidden = false;     // ✅ ghi Ngày về NM TT → cần quyền sửa nhóm ngày (khớp máy chủ)
 /* 🔗 Tiến độ ↔ Danh mục (admin): số máy chờ đồng bộ hiện trên nút */
 if(window.__role === 'admin' && window.CS){
   quEl('btnCs').hidden = false;
@@ -4744,6 +4750,7 @@ function exportExcel(prefix){
 }
 
 async function importMachines(data, known){
+  if(!PERM.isAdmin()) return;       // nạp Excel chỉ admin (máy chủ cũng chặn: import_machines_by_id) — gọi thẳng cũng không ghi
   const sb = window.__sb; if(!sb) throw {code:'nodb'};
   if(DATA.length){ try{ exportExcel('Backup_BeforeImport'); }catch(e){} }   // tự sao lưu dữ liệu đang có
   window.__selfWriting = true;
@@ -4975,7 +4982,7 @@ function payErrText(e){
 }
 window.showPayments = async (i, editId) => {
   const x = DATA[i]; if(!x || !PERM.act('delivery','payment') || !dS('value')) return;   // chỉ người có nút 💳 (viewer không bao giờ); lịch thanh toán toàn số tiền → cần xem được nhóm Giá trị
-  const sb = window.__sb, canW = !!window.__canWrite && dOwn(x);     // 🔒 máy không phải của mình: chỉ xem lịch thanh toán
+  const sb = window.__sb, canW = !!window.__canWrite && PERM.act('delivery','payment') && dOwn(x);     // 🔒 máy không phải của mình: chỉ xem lịch thanh toán
   mTitle.textContent = tr('💳 Payments: ', '💳 Thanh toán: ') + unescH(x.ten);
   mSub.textContent = tr('Loading…', 'Đang tải…');
   mBody.innerHTML = ''; openM(1);
@@ -6230,7 +6237,13 @@ async function mmWrite(row, editId, ms){
     const r = grp ? await window.__seal('mmtb_machines', row, cur || null)
       : Object.assign({}, row, await window.__seal('mmtb_machines', row));   // mã hoá trường nhạy cảm (nếu đã bật)
     let id = editId;
-    if(editId){
+    if(editId && !Object.keys(r).length){
+      // không có trường máy nào để ghi (yêu cầu duyệt chỉ đổi mốc): không gửi update rỗng — chỉ kiểm máy còn đó + đúng version rồi ghi mốc
+      const { data, error } = await sb.from('mmtb_machines').select('id').eq('id', editId)
+        .eq('version', cur ? cur.version : -1).is('deleted_at', null);
+      if(error) throw error;
+      if(!data || !data.length) throw { code:'conflict' };
+    } else if(editId){
       const { data, error } = await sb.from('mmtb_machines').update(r).eq('id', editId)
         .eq('version', cur ? cur.version : -1).is('deleted_at', null).select('id');
       if(error) throw error;
