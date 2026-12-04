@@ -1521,11 +1521,18 @@ const edSelf = () => !PERM.isAdmin() && hasED() ? String(window.__userName || ''
 /* 🔒 máy của tôi (2026-12-01, phương án 1a — chặn ở GIAO DIỆN; máy chủ để A4): người không phải admin chỉ sửa / xoá / ⚡ / ✅ máy có
    Editor phụ trách khớp Họ tên của mình theo DM.fold (bỏ dấu, hoa thường, khoảng trắng). Không có Họ tên → không máy nào là của mình.
    Chưa chạy 30 (không có cột) → không chặn (app như cũ). Admin: luôn true. */
-const dOwn = x => { if(PERM.isAdmin() || !hasED()) return true;
+/* 🔗 Mã chủ máy (migrations/20261204_31, cột THƯỜNG ed_owner = SHA-256 hex email editor phụ trách, KHÔNG mã hoá, không bao giờ email rõ).
+   Chưa chạy 31: hasEO() = false → mọi phần mới tắt, payload y như trước, dOwn so Họ tên như cũ. */
+const hasEO = () => DATA.some(x=>x._eo);
+/* có cột 31 → so mã chủ máy với window.__myOwner (= ownHash(email đăng nhập), tính 1 lần lúc đăng nhập): đổi Họ tên không mất quyền,
+   2 người trùng Họ tên không sửa máy của nhau. Máy chưa có mã chủ máy → không phải của ai (admin gán ở form / 🩺 🔗). */
+const dOwn = x => { if(PERM.isAdmin()) return true;
+  if(hasEO()) return !!x && !!x.ed_owner && !!window.__myOwner && x.ed_owner === window.__myOwner;
+  if(!hasED()) return true;
   const me = DM.fold(window.__userName || ''); return !!x && !!me && DM.fold(unescH(x.ed_phutrach || '')) === me; };
 /* câu giải thích khi máy không phải của mình (chi tiết máy + ô tick khoá) */
 const dOwnWhy = x => x && (x._locked || x.ten === '🔒') ? tr('🔒 Cannot decrypt — admin only','🔒 Không giải mã được — chỉ admin sửa')
-  : x && String(x.ed_phutrach || '').trim() ? tr('🔒 Another editor\'s machine — view only','🔒 Máy của editor khác — chỉ xem')
+  : x && (hasEO() ? !!x.ed_owner : !!String(x.ed_phutrach || '').trim()) ? tr('🔒 Another editor\'s machine — view only','🔒 Máy của editor khác — chỉ xem')
   : tr('🔒 No editor in charge yet — only an admin can edit','🔒 Chưa giao editor phụ trách — chỉ admin sửa');
 /* đường lưu bị gọi cho máy không phải của mình (nút sót / gọi thẳng): báo toast, trả lỗi để ném — không ghi, không gửi yêu cầu */
 const ownDeny = () => { quToast(tr('🔒 You can only edit machines where you are the editor in charge — nothing was saved.','🔒 Bạn chỉ sửa được máy mình là Editor phụ trách — chưa ghi gì.')); return { code:'not_own' }; };
@@ -2072,24 +2079,41 @@ function siteFill(cur){
   f_nld.value = cur;
 }
 /* ✎ ô chọn Editor phụ trách (chỉ admin): editor có Họ tên (UA.editors — đọc app_users, cache trong phiên); giá trị đang lưu không còn là editor
-   vẫn hiện "(không còn là editor)" để không mất; đọc lỗi → chỉ còn giá trị hiện tại + khoá ô (không đoán). Xong: f_ed.dataset.ready = '1'. */
+   vẫn hiện "(không còn là editor)" để không mất; đọc lỗi → chỉ còn giá trị hiện tại + khoá ô (không đoán). Xong: f_ed.dataset.ready = '1'.
+   🔗 Mã chủ máy (migration 31, hasEO): mỗi editor 1 dòng (kể cả trùng Họ tên), data-h = ownHash(email) (KHÔNG có email trong DOM); lưu → ed_owner = data-h
+   của dòng đang chọn. curHash = ed_owner đang lưu: chọn đúng dòng theo mã; không có mã khớp mà tên khớp đúng 1 editor → chọn editor đó; còn lại
+   (không còn là editor / trùng tên chưa rõ người) → dòng giữ nguyên, data-h = ed_owner cũ (lưu không đổi mã). */
 let ED_SEQ = 0;
-function edFill(cur){
-  cur = String(cur || '').trim();
-  const seq = ++ED_SEQ, opt = (v, t) => `<option value="${escH(v)}">${escH(t)}</option>`, none = opt('', tr('— None —','— Không —'));
+function edFill(cur, curHash){
+  cur = String(cur || '').trim(); curHash = String(curHash || '');
+  const seq = ++ED_SEQ, opt = (v, t, h, sel) => `<option value="${escH(v)}"${h ? ` data-h="${escH(h)}"` : ''}${sel ? ' selected' : ''}>${escH(t)}</option>`, none = opt('', tr('— None —','— Không —'));
   const hint = t => { f_edHint.hidden = !t; f_edHint.textContent = t || ''; };
   f_ed.dataset.ready = ''; f_ed.disabled = false; hint('');
-  f_ed.innerHTML = none + (cur ? opt(cur, cur) : ''); f_ed.value = cur;
+  // có mã chủ máy mà không có tên (người gửi ➕ chưa có Họ tên): dòng giữ chủ máy hiện tại, chọn sẵn — không bao giờ xoá mã mà ô không hiện ra
+  const keepNo = curHash && !cur && hasEO() ? opt('', tr('(no name — keep current owner)','(chưa có Họ tên — giữ chủ máy hiện tại)'), curHash, true) : '';
+  f_ed.innerHTML = none + (cur ? opt(cur, cur, curHash, true) : keepNo); if(!keepNo) f_ed.value = cur;
   if(!hasED() || !PERM.isAdmin() || !window.UA || !UA.editors){ f_ed.dataset.ready = '1'; return; }
   UA.editors().then(r => {
     if(seq !== ED_SEQ) return;
-    f_ed.innerHTML = none + r.names.map(n => opt(n, n)).join('')
-      + (cur && !r.names.includes(cur) ? opt(cur, cur + ' ' + tr('(no longer an editor)','(không còn là editor)')) : '');
-    f_ed.value = cur;
-    hint(r.noName ? tr(`${r.noName} editor(s) without a name are not listed — set the name in 👥`, `${r.noName} editor chưa có Họ tên nên không có trong danh sách — đặt Họ tên trong 👥`) : '');
+    if(!hasEO() || !Array.isArray(r.list)){
+      f_ed.innerHTML = none + r.names.map(n => opt(n, n)).join('')
+        + (cur && !r.names.includes(cur) ? opt(cur, cur + ' ' + tr('(no longer an editor)','(không còn là editor)')) : '');
+      f_ed.value = cur;
+    } else {
+      const L = r.list.filter(e => e.hash), fd = v => DM.fold(v), cnt = n => L.filter(e => fd(e.name) === fd(n)).length, same = cur ? L.filter(e => fd(e.name) === fd(cur)) : [];
+      const pick = cur ? (L.find(e => curHash && e.hash === curHash) || (same.length === 1 ? same[0] : null)) : null;
+      const no = {}, lbl = e => cnt(e.name) > 1 ? e.name + ' ' + tr(`(same name #${no[e.name] = (no[e.name] || 0) + 1})`, `(trùng tên #${no[e.name] = (no[e.name] || 0) + 1})`) : e.name;
+      const keep = cur && !pick ? opt(cur, cur + ' ' + (same.length > 1 ? tr('(same name — pick the right person)','(trùng tên — chọn đúng người)') : tr('(no longer an editor)','(không còn là editor)')), curHash, true) : keepNo;
+      f_ed.innerHTML = none + L.map(e => opt(e.name, lbl(e), e.hash, e === pick)).join('') + keep;
+      if(L.some(e => cnt(e.name) > 1)) r = Object.assign({}, r, { dup: true });
+    }
+    const hs = [];
+    if(r.noName) hs.push(tr(`${r.noName} editor(s) without a name are not listed — set the name in 👥`, `${r.noName} editor chưa có Họ tên nên không có trong danh sách — đặt Họ tên trong 👥`));
+    if(r.dup) hs.push(tr('Some editors share the same name — give them different names in 👥 to tell them apart','Có editor trùng Họ tên — đặt Họ tên khác nhau trong 👥 để dễ phân biệt'));
+    hint(hs.join(' · '));
   }, () => {
     if(seq !== ED_SEQ) return;
-    f_ed.innerHTML = cur ? opt(cur, cur) : none; f_ed.value = cur; f_ed.disabled = true;
+    f_ed.innerHTML = cur ? opt(cur, cur, curHash, true) : none + keepNo; if(!keepNo) f_ed.value = cur; f_ed.disabled = true;
     hint(tr('Could not load the editor list — the current value is kept','Chưa đọc được danh sách editor — giữ giá trị hiện tại'));
   }).finally(() => { if(seq === ED_SEQ) f_ed.dataset.ready = '1'; });
 }
@@ -2127,7 +2151,7 @@ let CLONE_SRC = null;
 function fillFromClone(x){
   resetAddForm();
   const set = (id, v) => { const el = document.getElementById(id); if(el) el.value = (v == null ? '' : v); };
-  set('f_ten', unescH(x.ten)); set('f_pt', unescH(x.phutrach)); set('f_sl', x.sl || 1); set('f_cs', unescH(x.congsuat)); edFill(unescH(x.ed_phutrach || ''));
+  set('f_ten', unescH(x.ten)); set('f_pt', unescH(x.phutrach)); set('f_sl', x.sl || 1); set('f_cs', unescH(x.congsuat)); edFill(unescH(x.ed_phutrach || ''), x.ed_owner);
   siteFill(unescH(x.noilapdat)); set('f_th', unescH(x.thuong_hieu)); set('f_ncc', unescH(x.ncc)); set('f_xx', unescH(x.xuatxu)); set('f_model', unescH(x.model));
   unitSet('f_vnd', x.vnd, x.sl); unitSet('f_usd', x.usd, x.sl); curLoad(x); setTimeout(priceTot);   // ô giá = đơn giá 1 set (tổng ÷ SL)
   set('f_ctu', x.ctu || 0); set('f_dt', x.ditaukh || 0); set('f_lm', x.lanhkh || 0); set('f_ctm', x.sonagyctm || 0);
@@ -2176,6 +2200,8 @@ async function submitAdd(){
   };
   if(hasXN()) m.ngay_xn_ct = val('f_xnct')||null;     // migration 29: chưa có cột thì không gửi
   if(hasED() && PERM.isAdmin()) m.ed_phutrach = val('f_ed');   // migration 30: chỉ admin chọn; người khác do saveMachine tự gán
+  if(hasED() && hasEO() && PERM.isAdmin()){                    // migration 31: mã chủ máy của dòng đang chọn (bỏ trống → null; dòng giữ nguyên → mã cũ)
+    const o = f_ed.selectedOptions[0]; m.ed_owner = (o && o.dataset.h) || null; }      // "— Không —" không có data-h → null; dòng giữ chủ máy → mã cũ
 
   /* lưu lên kho dữ liệu chung của app */
   const editing = window.__editId || null;
@@ -3794,7 +3820,7 @@ const REC_LABEL = {ten:'Tên máy', phutrach:'Người phụ trách', sl:'Số l
   xuatxuong:'Xác nhận/dự kiến xuất xưởng', workingday:'Working day',
   tauchay_tt:'Ngày tàu chạy TT', capcang_tt:'Ngày cập cảng TT', venm_tt:'Ngày máy về NM TT',
   nghiemthu_kh:'Ngày nghiệm thu KH', lapdat_tt:'Ngày bắt đầu lắp đặt TT', chaythu_tt:'Ngày chạy thử TT', nghiemthu_tt:'Ngày nghiệm thu TT',
-  ghichu_ld:'Ghi chú lắp đặt', ma_may:'Mã máy', sysid:'ID hệ thống', ed_phutrach:'Editor phụ trách'};
+  ghichu_ld:'Ghi chú lắp đặt', ma_may:'Mã máy', sysid:'ID hệ thống', ed_phutrach:'Editor phụ trách', ed_owner:'Mã chủ máy'};
 /* nhãn hiển thị khi chọn tiếng Anh; REC_LABEL ở trên giữ tiếng Việt vì là tên cột Excel */
 const REC_LABEL_EN = {ten:'Machine name', phutrach:'Person in charge', sl:'Quantity', congsuat:'Capacity', noilapdat:'Installation site',
   hinh_thuc_mua:'Purchase type', ncc:'Supplier', thuong_hieu:'Brand', xuatxu:'Origin', model:'Model', serial:'Serial number', vnd:'Total value (VND)', usd:'Total value (USD)', duyet:'Proposal approval date',
@@ -3804,7 +3830,7 @@ const REC_LABEL_EN = {ten:'Machine name', phutrach:'Person in charge', sl:'Quant
   xuatxuong:'Confirmed/expected ex-works', workingday:'Working day',
   tauchay_tt:'Vessel departure, actual', capcang_tt:'Port arrival, actual', venm_tt:'Arrival at plant, actual',
   nghiemthu_kh:'Commissioning, plan', lapdat_tt:'Installation start, actual', chaythu_tt:'Test run, actual', nghiemthu_tt:'Commissioning, actual',
-  ghichu_ld:'Installation note', ma_may:'Machine code', sysid:'System ID', ed_phutrach:'Editor in charge'};
+  ghichu_ld:'Installation note', ma_may:'Machine code', sysid:'System ID', ed_phutrach:'Editor in charge', ed_owner:'Owner code'};
 /* ngày thực tế nhập qua ⚡ Cập nhật nhanh (migrations/20261030_04): KHÔNG nằm trong REC_KEYS
    để form Sửa đầy đủ (toRow) không ghi đè chúng; trigger machines_actual_trg tính ditautt / lanhtt / vedukienn từ đây */
 const ACT_KEYS = ['tauchay_tt','capcang_tt','venm_tt'];
@@ -3871,6 +3897,8 @@ async function saveMachine(m, editId, out){
   // ✎ Editor phụ trách (migration 30), người không phải admin: máy MỚI (➕ / 📋) tự gán Họ tên của mình (chưa có Họ tên → không gửi);
   // sửa máy có sẵn → không bao giờ gửi trường này (máy đã là của họ; lúc ghi thật r0 lấy lại giá trị đang có nên gói mã hoá không mất)
   if(hasED() && !PERM.isAdmin()){ const me = editId ? '' : edSelf(); if(me) m.ed_phutrach = me; else delete m.ed_phutrach; }
+  // 🔗 mã chủ máy (migration 31): người không phải admin KHÔNG BAO GIỜ gửi (máy mới: applier duyệt đặt = mã của người gửi)
+  if(!PERM.isAdmin()) delete m.ed_owner;
   // hàng chờ duyệt (migration 26, change_req.js): editor gửi yêu cầu thay vì ghi. Chờ CR dò bảng xong rồi mới quyết định (không lưu thẳng chỉ vì chưa tải xong).
   // before = giá trị hiện tại cùng các khoá; before + payload cùng chuẩn hoá như toRow (dvNorm) để cũ → mới không có dòng (trống) → 0 giả
   if(window.CR && !PERM.isAdmin()) await CR.loaded;
@@ -3891,6 +3919,8 @@ async function saveMachine(m, editId, out){
   if(hasTH()) r0.thuong_hieu = m.thuong_hieu==null ? (cur ? unescH(cur.thuong_hieu||'') : '') : String(m.thuong_hieu);
   // migration 30: luôn gửi (dạng sec ghi lại cả gói — thiếu là mất); không có trong bản ghi → giữ giá trị đang có
   if(hasED()) r0.ed_phutrach = (m.ed_phutrach==null ? (cur ? unescH(cur.ed_phutrach||'') : '') : String(m.ed_phutrach).trim()) || null;
+  // migration 31: cột thường (không mã hoá) — chỉ gửi khi bản ghi có khoá (admin chọn ở form / applier duyệt máy mới); không có → giữ mã đang có
+  if(hasEO() && PERM.isAdmin() && 'ed_owner' in m) r0.ed_owner = /^[0-9a-f]{64}$/.test(m.ed_owner || '') ? m.ed_owner : null;
   if(hasPT() && m.hinh_thuc_mua){ r0.hinh_thuc_mua = m.hinh_thuc_mua; r0.hinh_thuc_can_xn = false; }   // lưu qua form = đã xác nhận
   if(hasGT() && m.gia_tien_te) r0.gia_tien_te = m.gia_tien_te;          // migration 21: báo giá theo VND / USD
   if(hasXN() && 'ngay_xn_ct' in m) r0.ngay_xn_ct = /^\d{4}-\d{2}-\d{2}$/.test(m.ngay_xn_ct||'') ? m.ngay_xn_ct : null;   // migration 29: cột thường, không mã hoá
@@ -4116,7 +4146,7 @@ async function quSaveOne(x,ch){
   if(!dOwn(x)) throw ownDeny();
   const TXT = QU_TEXT.concat(['ed_phutrach']);       // trường chữ mã hoá
   const upd = {};
-  Object.keys(ch).forEach(k=>{ if(!TXT.includes(k)) upd[k] = ch[k]; });
+  Object.keys(ch).forEach(k=>{ if(!TXT.includes(k) && k !== 'ed_owner') upd[k] = ch[k]; });   // 🔗 mã chủ máy: ⚡ / ✅ không bao giờ ghi (chỉ admin ở form / 🩺)
   const pl = quPlan(x, ch);
   Object.assign(upd, pl);                     // đổi ngày đặt hàng -> vekh + danhgia (trigger vẫn tính phần ngày thực tế)
   if('hinh_thuc_mua' in ch) upd.hinh_thuc_can_xn = false;
@@ -4813,7 +4843,7 @@ window.editMachine = i => {
   mBg.classList.remove('show');
   resetAddForm();
   const set = (id,v)=>{ const el=document.getElementById(id); if(el) el.value = (v==null?'':v); };
-  set('f_mamay', x.ma_may||''); set('f_ten', unescH(x.ten)); set('f_pt', unescH(x.phutrach)); set('f_sl', x.sl||1); edFill(unescH(x.ed_phutrach||''));
+  set('f_mamay', x.ma_may||''); set('f_ten', unescH(x.ten)); set('f_pt', unescH(x.phutrach)); set('f_sl', x.sl||1); edFill(unescH(x.ed_phutrach||''), x.ed_owner);
   set('f_cs', unescH(x.congsuat)); siteFill(unescH(x.noilapdat)); set('f_th', unescH(x.thuong_hieu)); set('f_ncc', unescH(x.ncc)); set('f_xx', unescH(x.xuatxu));
   set('f_model', unescH(x.model)); set('f_serial', unescH(x.serial));
   unitSet('f_vnd', x.vnd, x.sl); unitSet('f_usd', x.usd, x.sl); curLoad(x); setTimeout(priceTot);   // ô giá = đơn giá 1 set (tổng ÷ SL)
@@ -4871,15 +4901,24 @@ window.askDelete = async i => {
     }});
 };
 /* hàng chờ duyệt: hàm ghi thật khi ADMIN duyệt yêu cầu Tiến độ (change_req.js gọi; admin nên saveMachine ghi thẳng như cũ) */
+/* 🔗 mã chủ máy (migration 31): payload của yêu cầu không bao giờ mang ed_owner (editor không tự gán — bỏ cả khi bị chèn);
+   Sửa → giữ mã đang có; Thêm (➕ / 📋) → mã của NGƯỜI GỬI (requested_by do trigger máy chủ đặt = email JWT, admin đọc được) */
+const crNoOwner = d => { const p = Object.assign({}, d.payload); delete p.ed_owner; return p; };
 if(window.CR) CR.appliers.delivery = {
-  update: async (req, d) => { await saveMachine(d.payload, req.target_id); return [req.target_id]; },
+  update: async (req, d) => { await saveMachine(crNoOwner(d), req.target_id); return [req.target_id]; },
   /* ID máy mới = ID yêu cầu: máy đã có (lần duyệt trước ghi được mà chưa đổi trạng thái) hoặc trùng khoá ID → coi như đã ghi, không thêm lần 2 */
   insert: async (req, d) => {
     const had = async () => { if(!req.id) return false; const { data, error } = await window.__sb.from('machines').select('id').eq('id', req.id).maybeSingle(); if(error) throw error; return !!data; };
     const done = async () => { await refreshOne(req.id); quAfterSave(); return [req.id]; };
     if(await had()) return done();
-    const o = req.id ? { newId: req.id } : {};
-    try{ await saveMachine(d.payload, null, o); }
+    const o = req.id ? { newId: req.id } : {}, p = crNoOwner(d);
+    if(hasEO() && req.requested_by && window.ownHash){
+      const h = await ownHash(req.requested_by);
+      if(h){ p.ed_owner = h;
+        // Editor phụ trách = Họ tên hiện tại của người gửi (khớp mã), không tin tên trong payload; người gửi chưa có Họ tên → để trống. Đọc lỗi → giữ payload
+        if(hasED()){ try{ const e = ((await UA.editors()).list || []).find(e => e.hash === h); p.ed_phutrach = e ? e.name : null; }catch(_){} } }
+    }
+    try{ await saveMachine(p, null, o); }
     catch(e){ if(e && e.code === '23505' && await had()) return done(); throw e; }
     return o.id ? [o.id] : [];
   },
@@ -4914,6 +4953,92 @@ if(window.CR){
   };
 }
 
+/* ---- 🔗 Gán mã chủ máy (migration 31, chỉ admin, nút đặt trong 📚 Thư viện › 🩺 Kiểm tra dữ liệu cạnh 🔐 Chuyển) ----
+   Máy có Editor phụ trách (ed_phutrach) mà ed_owner trống / lệch mã editor cùng tên: khớp Họ tên (DM.fold) với UA.editors() —
+   đúng 1 editor → đề xuất; trùng tên (≥ 2 editor) / không khớp (kể cả editor chưa có Họ tên) → "cần chọn tay", KHÔNG đoán.
+   ed_owner đang là mã của 1 editor hiện có mà tên không khớp ai (editor đổi Họ tên) → coi là đúng, không đụng.
+   Xem trước + tick rồi ghi từng máy: CHỈ cột ed_owner, kèm eq('version') (không mã hoá → không qua __seal). */
+window.OWN = (() => {
+  const on = () => PERM.isAdmin() && hasED() && hasEO() && !!window.UA && !!UA.editors;
+  async function plan(){
+    const r = await UA.editors(), L = (r.list || []).filter(e => e.hash), all = new Set(L.map(e => e.hash));
+    const auto = [], manual = [];
+    DATA.forEach(x => {
+      const nm = unescH(x.ed_phutrach || '').trim(); if(!nm || x._locked || x.ten === '🔒') return;
+      const E = L.filter(e => DM.fold(e.name) === DM.fold(nm));
+      if(x.ed_owner && E.some(e => e.hash === x.ed_owner)) return;
+      if(E.length === 1){
+        // mã hiện tại là của 1 editor KHÁC còn đang có (VD người cũ đổi Họ tên, người mới lấy tên cũ) → không tự đổi chủ máy, để admin kiểm tay
+        if(x.ed_owner && all.has(x.ed_owner)){ manual.push({ x, nm, why: tr('owner change? — check manually', 'đổi chủ? — kiểm tra tay') }); return; }
+        auto.push({ x, nm, ed: E[0].name, hash: E[0].hash }); return; }
+      if(!E.length && x.ed_owner && all.has(x.ed_owner)) return;
+      manual.push({ x, nm, why: E.length > 1
+        ? tr(`${E.length} editors share this name — pick the right person in ✏️ Edit`, `${E.length} editor trùng Họ tên — chọn đúng người ở ✏️ Sửa`)
+        : tr('no editor has this name (or the editor has no name in 👥)', 'không có editor nào tên này (hoặc editor chưa có Họ tên trong 👥)') });
+    });
+    return { auto, manual };
+  }
+  const nameOf = x => unescH(x.ten || '');
+  const manHTML = man => !man.length ? '' : `<details class="own-man"${man.length <= 5 ? ' open' : ''}><summary>⚠ ${tr(`${man.length} machine(s) need a manual choice`, `${man.length} máy cần chọn tay`)}</summary>
+    <div class="hc-hint">${tr('Open the machine in Delivery › ✏️ Edit and pick the Editor in charge again.', 'Mở máy ở Tiến độ › ✏️ Sửa, chọn lại Editor phụ trách.')}</div>
+    ${man.map(m => `<div data-name="${escH(nameOf(m.x))}" style="padding:3px 0;font-size:13px"><b>${escH(nameOf(m.x))}</b> · ✎ ${escH(m.nm)} <span style="color:var(--muted)">— ${escH(m.why)}</span></div>`).join('')}</details>`;
+  async function mount(box){
+    if(!box) return;
+    box.dataset.ready = ''; box.innerHTML = '';
+    try{
+      if(!on()) return;
+      const p = await plan(); if(!box.isConnected) return;
+      if(!p.auto.length && !p.manual.length) return;
+      box.innerHTML = `<div class="lib-note"><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+        <span>🔗 ${tr('Machine owner code — Delivery (admin)', 'Mã chủ máy — Tiến độ (admin)')}:</span>
+        ${p.auto.length ? `<button class="nbtn2" id="hcOwn">${tr(`🔗 Assign the owner code to ${p.auto.length} machine(s)`, `🔗 Gán mã chủ máy cho ${p.auto.length} máy`)}</button>` : ''}</div>${manHTML(p.manual)}</div>`;
+      const b = box.querySelector('#hcOwn'); if(b) b.onclick = () => open();
+    }catch(e){ console.warn('[Mã chủ máy] chưa đọc được danh sách editor', e); }
+    finally{ box.dataset.ready = '1'; }
+  }
+  async function open(){
+    if(!on()) return;
+    let p; try{ p = await plan(); }catch(e){ showNotice({ type:'error', title:tr('Could not load the editor list','Chưa đọc được danh sách editor'), sub:dbErrText(e) }); return; }
+    mTitle.textContent = tr('🔗 Assign machine owner codes', '🔗 Gán mã chủ máy');
+    mSub.textContent = tr('Matched by the Editor in charge name. Only the owner code is written (no email is stored). Untick machines you do not want to change.',
+      'Khớp theo Họ tên Editor phụ trách. Chỉ ghi mã chủ máy (không lưu email). Bỏ tick máy không muốn đổi.');
+    const draw = () => {
+      const n = mBody.querySelectorAll('.own-ck:checked').length, g = document.getElementById('ownGo');
+      if(g){ g.disabled = !n; g.textContent = tr(`🔗 Assign ${n} machine(s)`, `🔗 Gán mã cho ${n} máy`); }
+    };
+    mBody.innerHTML = `<div class="own-pop">${p.auto.length ? `<div style="max-height:320px;overflow:auto;border:1px solid var(--border);border-radius:8px;margin:4px 0 10px">
+        ${p.auto.map((a, i) => `<label style="display:flex;gap:8px;align-items:center;padding:5px 10px;border-top:1px solid var(--border);font-size:13px">
+          <input type="checkbox" class="own-ck" data-i="${i}" data-name="${escH(nameOf(a.x))}" checked><b>${escH(nameOf(a.x))}</b><span>→ ✎ ${escH(a.ed)}</span></label>`).join('')}</div>`
+      : `<div class="hc-hint">${tr('No machine to assign automatically.', 'Không có máy nào gán tự động được.')}</div>`}
+      ${manHTML(p.manual)}
+      <div class="confirm-row" style="margin-top:10px">${p.auto.length ? `<button class="nbtn2" id="ownGo"></button>` : ''}</div><div id="ownMsg" style="margin-top:8px;font-size:13px"></div></div>`;
+    openM(true);
+    mBody.querySelectorAll('.own-ck').forEach(c => c.onchange = draw); draw();
+    const go = document.getElementById('ownGo'); if(!go) return;
+    go.onclick = async () => {
+      const pick = [...mBody.querySelectorAll('.own-ck:checked')].map(c => p.auto[+c.dataset.i]);
+      go.disabled = true; mBody.querySelectorAll('.own-ck').forEach(c => c.disabled = true);
+      const sb = window.__sb; let n = 0, skip = 0, err = null;
+      window.__selfWriting = true;
+      for(const a of pick){
+        const { data, error } = await sb.from('machines').update({ ed_owner: a.hash })
+          .eq('id', a.x._id).eq('version', a.x._ver).is('deleted_at', null).select('id');
+        if(error){ err = error; break; }
+        if(!data || !data.length){ skip++; continue; }       // người khác vừa sửa máy: bỏ qua, mở lại để làm tiếp
+        n++; await refreshOne(a.x._id);
+      }
+      quAfterSave();
+      const msg = document.getElementById('ownMsg');
+      if(msg) msg.innerHTML = '✅ ' + tr(`Assigned the owner code to <b>${n}</b> machine(s)`, `Đã gán mã chủ máy cho <b>${n}</b> máy`)
+        + (skip ? ' · ' + tr(`${skip} skipped (changed by someone else — open again)`, `bỏ qua ${skip} máy (vừa có người sửa — mở lại để làm tiếp)`) : '')
+        + (err ? '<br>⛔ ' + escH(dbErrText(err)) : '');
+      go.remove();
+      const box = document.getElementById('hcOwnBox'); if(box) mount(box);
+    };
+  }
+  return { plan, mount, open };
+})();
+
 /* ---- Lịch sử từng máy ---- */
 function fmtDT(s){ const d=new Date(s); return isNaN(d)?'':pad2(d.getDate())+'/'+pad2(d.getMonth()+1)+'/'+d.getFullYear()+' '+pad2(d.getHours())+':'+pad2(d.getMinutes()); }
 function showVal(k,v){
@@ -4921,6 +5046,7 @@ function showVal(k,v){
   if(DATE_KEYS.includes(k)) return String(v).slice(0,10).split('-').reverse().join('/');
   if(k==='vnd'||k==='usd') return Number(v).toLocaleString(NUMLOC);
   if(k==='hinh_thuc_mua') return PT_LBL[v] || String(v);
+  if(k==='ed_owner') return tr('(assigned)','(đã gán)');      // migration 31: không bao giờ hiện chuỗi băm
   return String(v);
 }
 /* 1 dòng lịch sử cũ → mới (dùng chung Tiến độ, Danh mục, trang Nhật ký): keys = các trường được phép xem, lbl(k) = nhãn theo ngôn ngữ,
@@ -4944,7 +5070,7 @@ window.__histRow = (h, keys, lbl, val = showVal) => {
 };
 /* trường + nhãn lịch sử Tiến độ (🕘 và 📜 Nhật ký dùng chung) */
 window.__dvHist = {
-  keys: () => REC_KEYS.concat(ACT_KEYS, LD_KEYS, ['hinh_thuc_mua','ngay_xn_ct'], hasED() ? ['ed_phutrach'] : []).filter(k=> dS(k)),   // không hiện thay đổi của trường bị ẩn
+  keys: () => REC_KEYS.concat(ACT_KEYS, LD_KEYS, ['hinh_thuc_mua','ngay_xn_ct'], hasED() ? ['ed_phutrach'] : [], hasEO() ? ['ed_owner'] : []).filter(k=> k === 'ed_owner' ? dS('ed_phutrach') : dS(k)),   // không hiện thay đổi của trường bị ẩn
   lbl: k => (LANG==='vi' ? REC_LABEL : REC_LABEL_EN)[k]
 };
 window.showHistory = async i => {
@@ -6650,7 +6776,7 @@ function drawHealth(){
   const G = dataIssues(), bad = G.filter(g=>g.items.length), ok = G.filter(g=>!g.items.length);
   const row = it => `<tr${it.id ? ` style="cursor:pointer" onclick="mmShow('${it.id}')"` : it.track ? ` style="cursor:pointer" onclick="window.__goTracking('${it.track}')"` : ''}>
       <td style="white-space:nowrap"><b>${E(it.code || '—')}</b></td><td class="name">${E(it.name || '')}</td><td style="color:var(--muted)">${E(it.why || '')}</td></tr>`;
-  libBody.innerHTML = `${isAdmin ? '<div id="hcSealBox"></div>' : ''}<div class="lib-note">${tr('Read-only check of the decrypted data in this browser — nothing is changed. Click a row to open the machine and fix it.',
+  libBody.innerHTML = `${isAdmin ? '<div id="hcSealBox"></div><div id="hcOwnBox"></div>' : ''}<div class="lib-note">${tr('Read-only check of the decrypted data in this browser — nothing is changed. Click a row to open the machine and fix it.',
       'Kiểm tra chỉ đọc trên dữ liệu đã giải mã ngay trong trình duyệt — không sửa gì. Bấm một dòng để mở máy và sửa.')}
       <b>${N(bad.reduce((s,g)=>s + g.items.length, 0))}</b> ${tr('items in','mục trong')} <b>${bad.length}</b> ${tr('checks','nhóm kiểm tra')} · ✅ ${ok.length} ${tr('checks OK','nhóm đạt')}</div>
     ${bad.map(g=>`<details class="hc-g ${g.lv}" data-k="${g.key}"${bad.length <= 3 ? ' open' : ''}><summary><span class="hc-lv">${g.lv === 'err' ? '⛔' : '⚠'}</span> ${E(g.title)} <b>${N(g.items.length)}</b></summary>
@@ -6659,6 +6785,7 @@ function drawHealth(){
     <div class="hc-ok">${ok.map(g=>`<span>✅ ${E(g.title)}</span>`).join('')}</div>`;
   const ns = document.getElementById('hcNameSync'); if(ns) ns.onclick = syncLinkedNames;
   if(isAdmin && window.SEALT) SEALT.mount(document.getElementById('hcSealBox'));   // 🔐 Chuyển sang gói theo nhóm / ♻️ Khôi phục (seal_tool.js, chỉ admin; tự ẩn khi chưa bật mã hoá / chưa chạy 28a)
+  if(isAdmin && window.OWN) OWN.mount(document.getElementById('hcOwnBox'));        // 🔗 Gán mã chủ máy Tiến độ (migration 31; tự ẩn khi chưa chạy 31 / không còn máy cần gán)
 }
 /* chỉ đồng bộ TÊN cho máy đã liên kết: tên Danh mục = tên Tiến độ, tên cũ vào Tên gọi khác (qua CS.plan / CS.apply, chỉ giữ name + alias_names) */
 async function syncLinkedNames(){
@@ -7868,6 +7995,8 @@ window.encryptExisting = async () => {
     if(o._th && !SEC.machines.f.includes('thuong_hieu')){ SEC.machines.f.push('thuong_hieu'); SEC.machines.blank.thuong_hieu = null; }   // mã hoá cùng gói sec
     o._ed = 'ed_phutrach' in d;                          // migration 30: Editor phụ trách — mã hoá trong gói sec / nhóm editor (s_editor)
     if(o._ed && !SEC.machines.f.includes('ed_phutrach')){ SEC.machines.f.push('ed_phutrach'); SEC.machines.blank.ed_phutrach = null; }
+    o._eo = 'ed_owner' in d;                             // migration 31: Mã chủ máy (cột thường, sha256 hex email editor phụ trách — không mã hoá, không email)
+    if(o._eo) o.ed_owner = /^[0-9a-f]{64}$/.test(d.ed_owner || '') ? d.ed_owner : '';
     o._pt = 'hinh_thuc_mua' in d;                        // cơ sở dữ liệu đã chạy migration 13
     o._gt = 'gia_tien_te' in d; o.gia_tien_te = d.gia_tien_te || '';   // migration 21
     o._xn = 'ngay_xn_ct' in d;                           // migration 29: Ngày NCC xác nhận chế tạo (cột thường, không mã hoá)
@@ -8093,6 +8222,8 @@ window.encryptExisting = async () => {
   }
   window.__role = me.role;
   window.__userName = String(me.ho_ten || '').trim();   // chữ lót + tên do admin nhập ở 👥 (chỉ hiển thị)
+  // 🔗 mã chủ máy (migration 31): băm email đăng nhập 1 lần (dOwn so với machines.ed_owner); không lưu email ra chỗ mới. Lỗi → null (không máy nào là của mình)
+  try{ window.__myOwner = window.ownHash ? (await ownHash(session.user.email)) || null : null; }catch(e){ window.__myOwner = null; }
   window.__perms = me.perms == null ? null : me.perms;
   PERM.init(me.role, window.__perms);
   window.__canWrite = PERM.canWrite('delivery');

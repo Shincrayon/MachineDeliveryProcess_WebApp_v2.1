@@ -426,19 +426,31 @@
   const dvWrite = p => { const d = p && typeof p === 'object' ? p.delivery : null; if (!d || typeof d !== 'object') return false;
     const ar = v => (Array.isArray(v) ? v : []);
     return ar(d.edit).length > 0 || ar(d.actions).some(a => a === '*' || DV_WRITE.includes(a)); };
+  /* 🔗 Mã chủ máy (migration 31, machines.ed_owner): SHA-256 hex của email chữ thường, bỏ khoảng trắng 2 đầu (UTF-8, WebCrypto).
+     Phải khớp từng ký tự với public.my_owner_hash() trên máy chủ. Không bao giờ lưu / hiện email — chỉ chuỗi băm. Email trống → ''. */
+  UA.ownHash = window.ownHash = async email => {
+    const e = low(email); if (!e) return '';
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(e));
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  };
   UA._ed = null;
+  /* trả { names, noName, list: [{ name, hash }] } — list có 1 dòng cho MỖI editor (kể cả trùng Họ tên), hash = ownHash(email) để lưu ed_owner */
   UA.editors = () => UA._ed || (UA._ed = (async () => {
     const sb = window.__sb; if (!sb) throw { code: 'nodb' };
     let r = await sb.from('app_users').select('email, role, perms, ho_ten');
     if (r.error && (r.error.code === '42703' || /perms/.test(String(r.error.message || '')))) r = await sb.from('app_users').select('email, role, ho_ten');   // chưa chạy 22
     if (r.error) throw r.error;
-    const names = new Set(); let noName = 0;
-    (r.data || []).forEach(u => {
-      if (!(u.role === 'editor' || (u.role === 'catalog_editor' && dvWrite(u.perms)))) return;
+    const names = new Set(), list = []; let noName = 0;
+    for (const u of r.data || []) {
+      if (!(u.role === 'editor' || (u.role === 'catalog_editor' && dvWrite(u.perms)))) continue;
       const n = String(u.ho_ten || '').trim();
-      if (n) names.add(n); else noName++;
-    });
-    return { names: [...names].sort((a, b) => a.localeCompare(b, 'vi')), noName };
+      if (!n) { noName++; continue; }
+      names.add(n);
+      let hash = ''; try { hash = await UA.ownHash(u.email); } catch (e) { hash = ''; }   // không có WebCrypto → không có mã (không gán ed_owner)
+      list.push({ name: n, hash });
+    }
+    list.sort((a, b) => a.name.localeCompare(b.name, 'vi') || a.hash.localeCompare(b.hash));
+    return { names: [...names].sort((a, b) => a.localeCompare(b, 'vi')), noName, list };
   })().catch(e => { UA._ed = null; throw e; }));
 
   UA.open = () => {
