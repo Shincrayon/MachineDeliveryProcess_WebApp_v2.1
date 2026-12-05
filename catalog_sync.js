@@ -17,6 +17,8 @@
    · Tên máy bên Tiến độ không bao giờ bị sửa (kể cả "Giữ Danh mục" ở màn Lệch).
    · Máy đã liên kết: tên Danh mục luôn theo tên Tiến độ (ghi đè, không tính lệch); tên cũ Danh mục chuyển vào alias_names.
      Bên Danh mục khoá ô Tên máy của máy đã liên kết; ✏️ Chuẩn hoá tên bỏ qua máy đã liên kết.
+   · Người KHÔNG phải admin (A4 / Task 7, máy chủ 28b cũng chặn): chỉ ghi trạng thái + mốc của máy ĐÃ liên kết — không tạo hồ sơ, không điền
+     trường chung, KHÔNG theo tên (name-follow chỉ chạy khi admin lưu / duyệt / 🔄 Đồng bộ lại). Phần còn lại → 'held' (hàng chờ, admin xử lý).
    ===================================================================== */
 (function(){
 const WAIT_DAYS = typeof window.CS_WAIT_DAYS === 'number' ? window.CS_WAIT_DAYS : 10;      // (CS_WAIT_DAYS: chỉ bài test đặt) máy mới chỉ vào Danh mục khi đã nghiệm thu đủ 10 ngày (mọi máy, user 2026-11-13)

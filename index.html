@@ -4491,7 +4491,7 @@ window.acOpen = () => {
   acDraw();
 };
 async function acRun(plan){
-  if(!dE('venm_tt')) return;       // không sửa được nhóm ngày → không ghi (nút đã ẩn; gọi thẳng cũng chặn)
+  if(!dE('venm_tt')){ quToast(tr('You cannot edit dates — nothing was saved.','Bạn không được sửa nhóm ngày — không lưu gì.')); return; }   // không sửa được nhóm ngày → không ghi (nút đã ẩn; gọi thẳng cũng chặn), báo thay vì im lặng
   quEl('acSave').disabled = true;
   window.__selfWriting = true;
   const res = [];
@@ -4780,7 +4780,7 @@ function exportExcel(prefix){
 }
 
 async function importMachines(data, known){
-  if(!PERM.isAdmin()) return;       // nạp Excel chỉ admin (máy chủ cũng chặn: import_machines_by_id) — gọi thẳng cũng không ghi
+  if(!PERM.isAdmin()){ quToast(tr('Only an admin can import Excel.','Chỉ admin được nạp Excel.')); return; }   // nạp Excel chỉ admin (máy chủ cũng chặn: import_machines_by_id) — gọi thẳng cũng không ghi, báo thay vì im lặng
   const sb = window.__sb; if(!sb) throw {code:'nodb'};
   if(DATA.length){ try{ exportExcel('Backup_BeforeImport'); }catch(e){} }   // tự sao lưu dữ liệu đang có
   window.__selfWriting = true;
@@ -7922,12 +7922,15 @@ async function encMissing(t, r){
   return out;
 }
 window.__encMissing = encMissing;
+/* lọc PHÍA MÁY CHỦ đúng như __needsEnc (bảng có cột nhóm): sec trống VÀ ít nhất 1 cột s_* trống — không tải cả bảng (sau 🔐 Chuyển, mọi dòng đều sec trống).
+   Ô s_* là chuỗi rỗng '' (không bao giờ do app ghi) không được lọc ra ở đây; encryptExisting vẫn lọc lại bằng __needsEnc ở trình duyệt */
+const encFilter = (q, t) => q.is('sec', null).or(SEAL.cols(t).map(c => c + '.is.null').join(','));
 async function countPlain(sb){
   let n = 0;
   for(const t of ENC_TABLES){
     if(SEAL.on[t]){         // dòng đã niêm phong đủ nhóm (g1) không phải "chưa mã hoá"; dòng niêm phong dở vẫn tính
-      const { data, error } = await sb.from(t).select('id,sec,' + SEAL.cols(t).join(',')).is('sec', null);
-      if(!error) n += (data || []).filter(r => window.__needsEnc(r, t)).length;
+      const { count, error } = await encFilter(sb.from(t).select('id', { count:'exact', head:true }), t);
+      if(!error) n += count || 0;
       continue;
     }
     const { count, error } = await sb.from(t).select('id', { count:'exact', head:true }).is('sec', null);
@@ -7941,7 +7944,7 @@ window.encryptExisting = async () => {
   try{
     const all = {};
     for(const t of ENC_TABLES){
-      const { data, error } = await sb.from(t).select('*').is('sec', null);
+      const { data, error } = await (SEAL.on[t] ? encFilter(sb.from(t).select('*'), t) : sb.from(t).select('*').is('sec', null));
       if(error){ if(/does not exist|schema cache/i.test(error.message || '')) continue; throw error; }
       all[t] = (data || []).filter(r => window.__needsEnc(r, t));
       if(all[t].length && SEAL.on[t] && SEAL.broken[t]) throw { code:'seal_cols', message:'seal_cols' };   // máy chủ thiếu cột niêm phong: từ chối như __seal
@@ -7951,7 +7954,7 @@ window.encryptExisting = async () => {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
     a.download = 'Backup_BeforeEncrypt_' + new Date().toISOString().slice(0,16).replace(/[:T]/g,'-') + '.json'; a.click();
     window.__selfWriting = window.__selfWritingM = true;
-    let done = 0, total = Object.values(all).reduce((s,r)=>s+r.length, 0);
+    let done = 0, skipped = 0, total = Object.values(all).reduce((s,r)=>s+r.length, 0);
     for(const [t, rows] of Object.entries(all)){
       for(const r of rows){
         let sealed, q;
@@ -7965,10 +7968,17 @@ window.encryptExisting = async () => {
           sealed = await window.__seal(t, plain); delete sealed.id;
           q = sb.from(t).update(sealed).eq('id', r.id).is('sec', null);
         }
-        const { error } = await q.select('id');
+        const { data: wr, error } = await q.select('id');
         if(error) throw error;
+        if(!wr || !wr.length){ skipped++; continue; }          // 0 dòng: người khác vừa mã hoá / sửa dòng đó → không tính "xong"
         done++; if(btn) btn.textContent = tr('Encrypting… ','Đang mã hoá… ') + done + '/' + total;
       }
+    }
+    if(skipped){                                               // không tự tải lại: báo rõ để admin xem rồi bấm lại nút (lần sau chỉ còn dòng thật sự chưa mã hoá)
+      window.__selfWriting = window.__selfWritingM = false;
+      showBanner(tr(`🔐 Encrypted ${done}/${total} records; ${skipped} skipped (changed by someone else at the same time). Press Reload, then encrypt again if the banner still shows.`,
+        `🔐 Đã mã hoá ${done}/${total} bản ghi; bỏ qua ${skipped} (có người vừa sửa cùng lúc). Bấm Tải lại, nếu vẫn còn nhắc thì mã hoá lại.`), 'warn', true);
+      return;
     }
     location.reload();
   }catch(e){

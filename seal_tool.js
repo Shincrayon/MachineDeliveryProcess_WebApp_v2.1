@@ -260,13 +260,36 @@
     return t;
   }
   SEALT.checkFile = data => { try { checkFile(data); return true; } catch (e) { return false; } };
+  /* ghi chú sau khi khôi phục (HTML): cột gốc mới hơn file (oldCols, giữ nguyên) + cột niêm phong file không có (missCols, sẽ trống).
+     Trường thuộc nhóm có cột s_* bị thiếu thì KHÔNG nói "giữ nguyên" (gói nhóm của nó bị đặt null → giá trị trống) */
+  const COLNAME = { s_editor: () => L('Editor in charge', 'Editor phụ trách') };
+  SEALT.restoreNotes = r => {
+    if (!r) return '';
+    const miss = r.missCols || [], t = r.table;
+    const old = (r.oldCols || []).filter(f => !(t && miss.includes('s_' + SEAL.groupOf(t, f))));
+    let h = '';
+    if (old.length) h += `<div id="sealtRsOld" style="color:var(--muted)">ℹ ${L(
+      `The backup is older than the new column(s) ${old.join(', ')} — those columns keep their current values.`,
+      `File sao lưu cũ hơn cột mới ${old.join(', ')} — các cột này sẽ giữ nguyên giá trị hiện tại.`)}</div>`;
+    if (miss.length) {
+      const names = miss.map(c => esc(c) + (COLNAME[c] ? ' (' + COLNAME[c]() + ')' : '')).join(', ');
+      h += `<div id="sealtRsMiss" style="color:var(--amber)">⚠ ${L(
+        `The backup has no column ${names} (it was made before that column existed) — on the restored rows this part is now empty; set it again if needed.`,
+        `File sao lưu không có cột ${names} (làm trước khi có cột này) — ở các dòng được khôi phục, phần này nay để trống; cần thì gán lại.`)}</div>`;
+    }
+    return h;
+  };
   SEALT.restore = async (sb, data, opts) => {
-    const out = { restored: 0, same: 0, changedSince: [], stopped: null, missing: [], drift: [], oldCols: [] };
+    const out = { restored: 0, same: 0, changedSince: [], stopped: null, missing: [], drift: [], oldCols: [], missCols: [], table: null };
     stopReq = false;                       // ✕ trong pha đọc / mở pc vẫn có hiệu lực: vòng ghi kiểm stopReq trước mỗi dòng
     let t;
     try { t = checkFile(data); gate(t); } catch (e) { out.stopped = { id: null, reason: e.code || 'bad_file' }; return out; }
     const confirmChanged = !!(opts && opts.confirmChanged);
     const F = SEAL.fields(t), C = SEAL.cols(t), D = DERIVED[t];
+    out.table = t;
+    /* dòng file THIẾU khoá s_* (file làm trước khi có cột đó, vd s_editor) = null: ghi null như mọi cột trống của file (đúng hiện trạng lúc sao lưu).
+       Liệt kê vào missCols để popup báo rõ phần đó (vd Editor phụ trách) sẽ trống sau khi khôi phục — không lỗi khó hiểu, không đoán */
+    out.missCols = C.filter(c => data.rows.some(r => !(c in r)));
     let live, rows = [];
     try {
       live = new Map((await readAll(sb, t, D)).map(r => [r.id, r]));
@@ -527,9 +550,7 @@
       SEALT.lastRestore = r;
       let h = `<div>✓ ${L('Restored', 'Đã khôi phục')} <b>${r.restored}</b> · ${L('already same as file', 'đã giống file')} ${r.same}${r.missing.length ? ` · ${L('no longer exist', 'không còn')} ${r.missing.length}` : ''}</div>`;
       if (r.stopped) h += `<div id="sealtRsStop" style="color:var(--red)">⛔ ${L('Stopped at', 'Dừng ở')} ${short(r.stopped.id)}: ${esc(why(r.stopped.reason))}</div>`;
-      if (r.oldCols && r.oldCols.length) h += `<div id="sealtRsOld" style="color:var(--muted)">ℹ ${L(
-        `The backup is older than the new column(s) ${r.oldCols.join(', ')} — those columns keep their current values.`,
-        `File sao lưu cũ hơn cột mới ${r.oldCols.join(', ')} — các cột này sẽ giữ nguyên giá trị hiện tại.`)}</div>`;
+      h += SEALT.restoreNotes(r);
       h += driftHtml(r.drift, 'sealtRsDrift');
       if (r.changedSince.length && !confirmed && !r.stopped) {
         h += `<div id="sealtRsChanged" style="color:var(--amber)">⚠ ${L(`${r.changedSince.length} row(s) were edited after the backup and were NOT written`, `${r.changedSince.length} dòng bị sửa sau sao lưu, CHƯA ghi`)}:
