@@ -257,6 +257,7 @@ Triển khai: chạy `20261102_11_standard_name.sql` (sau 07 / 10; câu kiểm t
 - Mã nhà máy 2–4 chữ in hoa (định dạng Mã máy), không dùng KXD (`DM.companyCodeOk`). Bộ lọc công ty ở Tổng quan vẽ một lần, cần tải lại trang mới thấy nhà máy vừa thêm. Test: `e2e_form_pick_test.py`.
 
 ## Quy ước làm việc
+- Ô ngày (flatpickr) gõ tay được: 26/09/2026, 26/9/2026, 26-9-2026, 26.9.2026, 26092026, 26/9/26 (→ 20yy); sai -> trả giá trị cũ. Ô năm trong lịch có danh sách 2015…năm nay+10; tháng tiếng Việt dạng "Tháng 9". MỘT chỗ duy nhất: khối script bọc `window.flatpickr` ngay sau khi nạp flatpickr trong `index.html` (không sửa từng chỗ gọi; audit_log.js cũng đi qua đó). Chỉ UI — giá trị lưu vẫn YYYY-MM-DD.
 - Migration mới = file mới trong `..\supabase\migrations\` (không sửa file đã có). Thư mục `supabase\` nằm CẠNH repo app
   (`01.Machine Tracking\supabase\`), không thuộc repo app công khai; được sao lưu trong repo riêng tư ở `01.Machine Tracking\`
   cùng bộ test. Dữ liệu thật / email thật để ở `..\_du_lieu_goc\` — KHÔNG đưa lên git nào.

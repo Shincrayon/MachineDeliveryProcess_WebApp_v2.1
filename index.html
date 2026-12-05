@@ -11,6 +11,85 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/l10n/vn.js"></script>
+<script>
+/* === Ô ngày dùng chung (flatpickr) — MỘT chỗ duy nhất, mọi ô ngày trong app đều đi qua đây ===
+   1) Gõ tay được vào ô hiển thị (dd/mm/yyyy): 26/09/2026, 26/9/2026, 26-9-2026, 26.9.2026, 26092026, 26/9/26 (→ 20yy), 2026-09-26.
+      Hợp lệ -> commit khi Enter / rời ô, onChange chạy như chọn từ lịch. Sai (31/02, chữ, ngoài min/max) -> trả về giá trị cũ, không xoá, không lưu.
+   2) Ô năm trong lịch: gõ 4 số được, bấm vào xổ danh sách tự vẽ 2015 … năm nay + 10 (div trong lịch, không dùng datalist).
+   3) Tên tháng tiếng Việt dạng số: Tháng 1 … Tháng 12. Giá trị lưu vẫn YYYY-MM-DD. */
+(function(){
+  const orig = window.flatpickr; if(!orig) return;
+  try{ const vn = orig.l10ns && orig.l10ns.vn; if(vn && vn.months){
+    vn.months.longhand = Array.from({length:12}, (_,i)=>'Tháng '+(i+1));
+    vn.months.shorthand = Array.from({length:12}, (_,i)=>'Th'+(i+1)); } }catch(e){}
+  function parseTyped(s){
+    s = String(s||'').trim(); let d, m, y, a;
+    if(/^\d{8}$/.test(s)){ d = +s.slice(0,2); m = +s.slice(2,4); y = +s.slice(4); }
+    else if((a = s.split(/[\/\-.]/)).length === 3 && a.every(t=>/^\d+$/.test(t))){
+      if(a[0].length === 4){ y = +a[0]; m = +a[1]; d = +a[2]; }
+      else{ if(a[2].length === 2) a[2] = '20'+a[2]; if(a[2].length !== 4) return null; d = +a[0]; m = +a[1]; y = +a[2]; } }
+    else return null;
+    const dt = new Date(y, m-1, d); dt.setHours(0,0,0,0);
+    return (dt.getFullYear()===y && dt.getMonth()===m-1 && dt.getDate()===d) ? dt : null;
+  }
+  const dayOf = x => { if(!x) return null; const t = x instanceof Date ? new Date(x) : orig.parseDate(x, 'Y-m-d'); if(!t) return null; t.setHours(0,0,0,0); return t; };
+  function normalize(inst){
+    const el = inst.altInput; if(!el) return;
+    const cur = inst.selectedDates[0], prev = cur ? orig.formatDate(cur, inst.config.altFormat) : '';
+    const dt = parseTyped(el.value); let ok = !!dt;
+    if(ok){ const mn = dayOf(inst.config.minDate), mx = dayOf(inst.config.maxDate);
+      if((mn && dt < mn) || (mx && dt > mx)) ok = false;
+      else if(typeof inst.isEnabled === 'function' && !inst.isEnabled(dt, false)) ok = false; }
+    el.value = ok ? orig.formatDate(dt, inst.config.altFormat) : prev;
+  }
+  // Danh sách năm tự vẽ (xổ khi bấm / focus ô năm): LUÔN đủ 2015 … năm nay + 10, năm đang xem được tô và cuộn vào giữa
+  (function(){ const st = document.createElement('style'); st.textContent =
+    '.fp-yl{position:absolute;z-index:20;box-sizing:border-box;width:92px;max-height:188px;overflow-y:auto;background:var(--panel);color:var(--txt);border:1px solid var(--border);border-radius:8px;box-shadow:0 12px 28px rgba(0,0,0,.35);padding:4px;display:none}'
+    + '.fp-yl.open{display:block}.fp-yl div{padding:5px 8px;border-radius:6px;cursor:pointer;text-align:center;font-size:14px;line-height:1.2}'
+    + '.fp-yl div:hover{background:var(--accent-soft)}.fp-yl div.on{background:var(--focus);color:var(--on-accent,#fff);font-weight:600}';
+    document.head.appendChild(st); })();
+  function yearDrop(inst, ye){
+    const cal = inst.calendarContainer; if(!cal) return;
+    const box = document.createElement('div'); box.className = 'fp-yl'; cal.appendChild(box);
+    const yMin = 2015, yMax = new Date().getFullYear() + 10;
+    for(let y = yMin; y <= yMax; y++){ const d = document.createElement('div'); d.textContent = y; d.dataset.y = y; box.appendChild(d); }
+    const mark = v => { box.querySelectorAll('div').forEach(d => d.classList.toggle('on', +d.dataset.y === +v)); };
+    const close = () => box.classList.remove('open');
+    const open = () => {
+      const c = cal.getBoundingClientRect(), r = ye.getBoundingClientRect();
+      box.style.top = (r.bottom - c.top + 2) + 'px'; box.style.left = Math.max(4, Math.min(r.left - c.left - 4, c.width - 100)) + 'px';
+      mark(inst.currentYear); box.classList.add('open');
+      const on = box.querySelector('.on'); if(on) box.scrollTop = on.offsetTop - box.clientHeight / 2 + on.offsetHeight / 2;
+    };
+    ye.addEventListener('focus', open); ye.addEventListener('click', open);
+    ye.addEventListener('input', () => { if(/^\d{4}$/.test(ye.value)){ if(+ye.value !== inst.currentYear) inst.changeYear(+ye.value); mark(ye.value); } });
+    ye.addEventListener('keydown', e => { if(e.key === 'Escape' && box.classList.contains('open')){ e.stopPropagation(); e.preventDefault(); close(); }
+      else if(e.key === 'Enter') close(); });
+    box.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); });   // không làm mất focus / không đóng lịch
+    box.addEventListener('click', e => { const d = e.target.closest('div[data-y]'); if(!d) return; e.stopPropagation();
+      inst.changeYear(+d.dataset.y); ye.value = d.dataset.y; close(); });
+    cal.addEventListener('mousedown', e => { if(!box.contains(e.target) && e.target !== ye) close(); });
+    inst.config.onClose.push(close);
+  }
+  function hook(inst){
+    if(!inst || !inst.altInput) return;
+    inst.altInput.__fp = inst;
+    inst.altInput.setAttribute('inputmode', 'numeric'); inst.altInput.setAttribute('autocomplete', 'off');
+    try{ if(inst.currentYearElement) yearDrop(inst, inst.currentYearElement); }catch(e){ console.error(e); }
+  }
+  const wrapped = function(sel, opts){
+    const o = Object.assign({}, opts, { allowInput: true });
+    const r = orig(sel, o);
+    (Array.isArray(r) ? r : [r]).forEach(hook);
+    return r;
+  };
+  Object.keys(orig).forEach(k => { wrapped[k] = orig[k]; });
+  window.flatpickr = wrapped;
+  // chạy TRƯỚC bộ xử lý của flatpickr (capture ở document): chuẩn hoá chữ gõ vào đúng dd/mm/yyyy hoặc trả về giá trị cũ
+  document.addEventListener('blur', e => { const i = e.target && e.target.__fp; if(i) normalize(i); }, true);
+  document.addEventListener('keydown', e => { if(e.key === 'Enter'){ const i = e.target && e.target.__fp; if(i) normalize(i); } }, true);
+})();
+</script>
 <script>try{if(localStorage.getItem('tdmv_theme')==='light')document.documentElement.dataset.theme='light'}catch(e){}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
@@ -1846,7 +1925,7 @@ function closeAdd(){ addBg.classList.remove('show'); }
    Popup chỉ để xem (chi tiết máy, xem trước…) vẫn đóng khi bấm ra ngoài. Form Thêm/Sửa máy (addBg, mmBg) luôn chỉ đóng bằng ✕ / Hủy. */
 window.mBgEditing = function(){ return !!mBg.querySelector('form, textarea, select, input:not([type=hidden])'); }
 
-/* === Lịch chọn ngày (flatpickr): bấm để chọn, khoá gõ tay ===
+/* === Lịch chọn ngày (flatpickr): bấm để chọn HOẶC gõ tay (xử lý chung ở khối script đầu trang, sau flatpickr) ===
    Dùng altInput: ô hiển thị dạng dd/mm/yyyy còn giá trị thật vẫn là YYYY-MM-DD
    nên toàn bộ tính toán bên dưới không đổi. */
 window.fpickers = {};
@@ -1855,7 +1934,7 @@ window.fpickers = {};
     dateFormat: 'Y-m-d',      // giá trị thật gửi cho code tính toán
     altInput: true,           // ô hiển thị đẹp cho người dùng
     altFormat: 'd/m/Y',
-    allowInput: false,        // KHÔNG cho gõ tay, chỉ chọn từ lịch
+    allowInput: false,        // (bị wrapper đầu trang ép thành true — ô ngày luôn cho gõ tay)
     disableMobile: true,      // luôn dùng lịch flatpickr (kể cả trên mobile)
     onChange: ()=>updCalc(),  // chọn ngày xong -> tính lại các ngày liên đới
     locale: (LANG==='vi' && window.flatpickr && flatpickr.l10ns && flatpickr.l10ns.vn) ? 'vn' : 'default'
@@ -4215,7 +4294,7 @@ function quForm(list, keep){
     ? tr('Leave a box empty to keep each machine\'s current value. You will see every change before it is saved.','Ô để trống = giữ nguyên giá trị cũ của từng máy. Bạn sẽ xem lại mọi thay đổi trước khi lưu.')
       + `<div class="qu-names">${list.slice(0,12).map(x=>`<span>${x.ten}</span>`).join('')}${list.length>12?`<span>+${list.length-12}</span>`:''}</div>`
     : tr('Only the boxes you change are saved. Empty a date box (×) to clear it.','Chỉ lưu các ô bạn đổi. Bấm × để xoá một ngày.');
-  // nút × không nằm trong thứ tự Tab (Tab đi lần lượt từng ngày); xoá bằng bàn phím: Delete / Backspace
+  // nút × không nằm trong thứ tự Tab (Tab đi lần lượt từng ngày); xoá cả ngày bằng nút ×; Delete/Backspace chỉ sửa chữ đang gõ
   // Ngày NCC xác nhận chế tạo: chỉ ⚡ 1 máy chưa xuất xưởng / cập cảng / về NM TT (theo giá trị đang lưu), nếu không thì ẩn
   const dCls = k => [QU_LD.includes(k) && 'qu-ld', k==='ngay_xn_ct' && (batch || !quXnShow(x0)) && 'pt-off'].filter(Boolean).join(' ');
   const dIn = k => `<label${dCls(k) ? ` class="${dCls(k)}"` : ''}><span class="qu-cap">${quLbl(k)}</span><span class="qu-f" id="quf_${k}"><input id="qu_${k}" value="${escH(val(k))}" placeholder="${batch ? tr('keep','giữ nguyên') : '—'}"><button type="button" class="qu-clr" data-clr="${k}" tabindex="-1" title="${tr('Clear','Xoá')}">×</button></span><small class="qu-note" id="qun_${k}"></small>${k==='venm_tt' && !batch ? `<button type="button" class="qu-use" id="quUseFc" hidden></button>` : ''}</label>`;
@@ -4297,8 +4376,7 @@ function quForm(list, keep){
       locale:(LANG==='vi' && flatpickr.l10ns && flatpickr.l10ns.vn) ? 'vn' : 'default' }); });
   mBody.querySelectorAll('[data-clr]').forEach(b=>b.onclick=()=>{ const k = b.dataset.clr;
     if(fp[k]) fp[k].clear(); else document.getElementById('qu_'+k).value = ''; upd(); });
-  QU_DATES.forEach(k=>{ const el = fp[k] && fp[k].altInput; if(el) el.addEventListener('keydown', e=>{
-    if(e.key==='Delete' || e.key==='Backspace'){ e.preventDefault(); fp[k].clear(); fp[k].close(); upd(); } }); });
+  // (đã bỏ Delete/Backspace = xoá cả ngày: nay ô ngày gõ tay được nên phím xoá sửa chữ bình thường; xoá cả ngày = bấm ×)
   QU_TEXT.forEach(k=>{ quEl('qu_'+k).oninput = upd; });
   if(!batch) QU_TT_IDS.forEach(([id])=>{ quEl('qu_tt_'+id).oninput = upd; });
   if(ptSel) ptSel.onchange = upd;
