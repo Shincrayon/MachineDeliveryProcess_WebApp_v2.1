@@ -42,22 +42,18 @@
       else if(typeof inst.isEnabled === 'function' && !inst.isEnabled(dt, false)) ok = false; }
     el.value = ok ? orig.formatDate(dt, inst.config.altFormat) : prev;
   }
-  // Danh sách năm tự vẽ (xổ khi bấm / focus ô năm): LUÔN đủ 2015 … năm nay + 10, năm đang xem được tô và cuộn vào giữa
-  (function(){ const st = document.createElement('style'); st.textContent =
-    '.fp-yl{position:absolute;z-index:20;box-sizing:border-box;width:92px;max-height:188px;overflow-y:auto;background:var(--panel);color:var(--txt);border:1px solid var(--border);border-radius:8px;box-shadow:0 12px 28px rgba(0,0,0,.35);padding:4px;display:none}'
-    + '.fp-yl.open{display:block}.fp-yl div{padding:5px 8px;border-radius:6px;cursor:pointer;text-align:center;font-size:14px;line-height:1.2}'
-    + '.fp-yl div:hover{background:var(--accent-soft)}.fp-yl div.on{background:var(--focus);color:var(--on-accent,#fff);font-weight:600}';
-    document.head.appendChild(st); })();
+  // Bảng năm dạng lưới 3 cột, tự vẽ (xổ khi bấm / focus ô năm; CSS ở theme.css): LUÔN đủ 2015 … năm nay + 10, năm đang xem được tô và cuộn vào giữa
   function yearDrop(inst, ye){
     const cal = inst.calendarContainer; if(!cal) return;
     const box = document.createElement('div'); box.className = 'fp-yl'; cal.appendChild(box);
     const yMin = 2015, yMax = new Date().getFullYear() + 10;
     for(let y = yMin; y <= yMax; y++){ const d = document.createElement('div'); d.textContent = y; d.dataset.y = y; box.appendChild(d); }
+    const nowY = new Date().getFullYear();
+    box.querySelectorAll('div').forEach(d => d.classList.toggle('now', +d.dataset.y === nowY));
     const mark = v => { box.querySelectorAll('div').forEach(d => d.classList.toggle('on', +d.dataset.y === +v)); };
     const close = () => box.classList.remove('open');
     const open = () => {
-      const c = cal.getBoundingClientRect(), r = ye.getBoundingClientRect();
-      box.style.top = (r.bottom - c.top + 2) + 'px'; box.style.left = Math.max(4, Math.min(r.left - c.left - 4, c.width - 100)) + 'px';
+      const mo = cal.querySelector('.flatpickr-months'); box.style.top = ((mo ? mo.offsetHeight : 44) + 2) + 'px';
       mark(inst.currentYear); box.classList.add('open');
       const on = box.querySelector('.on'); if(on) box.scrollTop = on.offsetTop - box.clientHeight / 2 + on.offsetHeight / 2;
     };
@@ -75,6 +71,10 @@
     if(!inst || !inst.altInput) return;
     inst.altInput.__fp = inst;
     inst.altInput.setAttribute('inputmode', 'numeric'); inst.altInput.setAttribute('autocomplete', 'off');
+    // ô trống đang gõ: gợi ý dd/mm/yyyy thay cho '—' (rời ô thì trả lại như cũ)
+    const ai = inst.altInput; let ph0 = null;
+    ai.addEventListener('focus', () => { if(!ai.value && ai.placeholder === '—'){ ph0 = ai.placeholder; ai.placeholder = 'dd/mm/yyyy'; } });
+    ai.addEventListener('blur', () => { if(ph0 !== null){ ai.placeholder = ph0; ph0 = null; } });
     try{ if(inst.currentYearElement) yearDrop(inst, inst.currentYearElement); }catch(e){ console.error(e); }
   }
   const wrapped = function(sel, opts){

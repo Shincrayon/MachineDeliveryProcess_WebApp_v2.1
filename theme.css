@@ -253,6 +253,48 @@ span.flatpickr-weekday{color:var(--muted)}
 .flatpickr-current-month .flatpickr-monthDropdown-months .flatpickr-monthDropdown-month{background:var(--panel);color:var(--txt)}
 .flatpickr-day.today:hover,.flatpickr-day.today:focus{background:var(--accent-soft);border-color:var(--focus);color:var(--txt)}
 
+/* ===== Lịch chọn ngày gọn + 2 nút xổ Tháng / Năm cân đối (date-polish) — chỉ hiển thị ===== */
+.flatpickr-calendar{width:264px;box-sizing:border-box;padding:0 6px 6px;border-radius:12px}
+.flatpickr-calendar.hasTime .flatpickr-time{border-top:1px solid var(--border)}
+.flatpickr-months{height:44px;padding-top:6px;align-items:center}
+.flatpickr-months .flatpickr-month{height:32px;overflow:visible}
+.flatpickr-current-month{position:absolute;left:12%;width:76%;height:30px;top:0;padding:0;display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;line-height:1;font-weight:600}
+.flatpickr-months .flatpickr-prev-month,.flatpickr-months .flatpickr-next-month{top:6px;height:32px;width:32px;padding:0;display:flex;align-items:center;justify-content:center;border-radius:8px}
+.flatpickr-months .flatpickr-prev-month:hover,.flatpickr-months .flatpickr-next-month:hover{background:var(--accent-soft)}
+.flatpickr-months .flatpickr-prev-month svg,.flatpickr-months .flatpickr-next-month svg{width:13px;height:13px}
+.flatpickr-months .flatpickr-prev-month:hover svg,.flatpickr-months .flatpickr-next-month:hover svg{fill:var(--txt)}
+.flatpickr-months .flatpickr-prev-month{left:2px}.flatpickr-months .flatpickr-next-month{right:2px}
+/* 2 nút xổ giống hệt nhau: cùng cao, cùng chữ, cùng viền/nền, cùng mũi tên ▾ */
+.flatpickr-current-month .flatpickr-monthDropdown-months,.flatpickr-current-month input.cur-year{
+  -webkit-appearance:none;-moz-appearance:none;appearance:none;box-sizing:border-box;height:30px;margin:0;padding:0 24px 0 12px;
+  border:1px solid var(--border);border-radius:8px;background-color:var(--panel2);color:var(--txt);font-weight:600;font-size:14px;line-height:28px;font-family:inherit;
+  cursor:pointer;text-align:left;position:static;width:auto;
+  background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+  background-position:calc(100% - 13px) 12px,calc(100% - 8px) 12px;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+.flatpickr-current-month .flatpickr-monthDropdown-months:hover,.flatpickr-current-month input.cur-year:hover{background-color:var(--accent-soft)}
+.flatpickr-current-month .flatpickr-monthDropdown-months:focus,.flatpickr-current-month input.cur-year:focus{outline:none;border-color:var(--focus);box-shadow:0 0 0 2px color-mix(in srgb,var(--focus) 35%,transparent)}
+.flatpickr-current-month .numInputWrapper{width:86px;height:30px;display:inline-block}
+.flatpickr-current-month .numInputWrapper span.arrowUp,.flatpickr-current-month .numInputWrapper span.arrowDown{display:none}
+.flatpickr-current-month .numInputWrapper:hover{background:transparent}
+.flatpickr-current-month input.cur-year{width:100%;-moz-appearance:textfield}
+.flatpickr-current-month input.cur-year::-webkit-inner-spin-button,.flatpickr-current-month input.cur-year::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.flatpickr-current-month .flatpickr-monthDropdown-months{width:auto;min-width:104px}
+/* thứ + ngày gọn */
+.flatpickr-weekdays{height:24px;width:100%}
+.flatpickr-weekdaycontainer{align-items:center}
+span.flatpickr-weekday{font-size:12px;font-weight:600;line-height:24px;height:24px}
+.flatpickr-innerContainer{width:100%}
+.flatpickr-rContainer,.flatpickr-days,.dayContainer{width:252px;min-width:252px;max-width:252px}
+.flatpickr-day{max-width:36px;height:34px;line-height:32px;margin:0;border-radius:8px;font-size:13.5px}
+/* bảng chọn năm dạng lưới 3 cột (index.html: khối bọc flatpickr) */
+.fp-yl{position:absolute;z-index:20;box-sizing:border-box;left:6px;right:6px;max-height:196px;overflow-y:auto;background:var(--panel);color:var(--txt);border:1px solid var(--border);border-radius:10px;box-shadow:0 12px 28px rgba(0,0,0,.35);padding:6px;display:none;grid-template-columns:repeat(3,1fr);gap:4px}
+:root[data-theme="light"] .fp-yl{box-shadow:0 12px 28px rgba(16,24,40,.16)}
+.fp-yl.open{display:grid}
+.fp-yl div{padding:7px 0;border-radius:8px;cursor:pointer;text-align:center;font-size:14px;line-height:1.1;border:1px solid transparent}
+.fp-yl div:hover{background:var(--accent-soft)}
+.fp-yl div.now{border-color:var(--focus)}
+.fp-yl div.on{background:var(--focus);border-color:var(--focus);color:var(--on-accent);font-weight:600}
+
 /* ===== Phân quyền từng người (users_admin.js) ===== */
 .ua-em-go{cursor:pointer}
 .ua-tbl tr.pm-open>td{background:var(--accent-soft)}
