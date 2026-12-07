@@ -172,4 +172,50 @@
     };
     echarts.__mo = true;
   }
+
+  /* ---------- tên máy bị cắt "…": rê chuột vào dòng thì chữ chạy qua lại liên tục (chỉ khi đang rê, dừng khi bỏ chuột) ---------- */
+  const NR = { tr: null, td: null, timers: [], round: 0 };
+  const nrClear = () => { NR.timers.forEach(clearTimeout); NR.timers = []; };
+  const nrAfter = (ms, fn) => NR.timers.push(setTimeout(fn, ms));
+  function nrReset(td, smooth) {
+    if (!td) return;
+    if (smooth && td.style.textIndent) {
+      td.style.transition = 'text-indent .25s ease'; td.style.textIndent = '0px';
+      setTimeout(() => { if (td !== NR.td) { td.style.textOverflow = ''; td.style.transition = ''; td.style.textIndent = ''; } }, 300);
+    } else { td.style.textOverflow = ''; td.style.transition = ''; td.style.textIndent = ''; }
+  }
+  function nrStop() {
+    nrClear(); const td = NR.td; NR.td = null; NR.tr = null; NR.round = 0;
+    nrReset(td, true);
+  }
+  function nrRound() {
+    const td = NR.td; if (!td || !td.isConnected || MO.reduced()) return;
+    const over = td.scrollWidth - td.clientWidth;               // đo lúc đang ở đầu (text-indent 0), theo đúng cỡ hiện tại (đổi cỡ cửa sổ / page_fit)
+    if (over <= 1) { nrReset(td, false); return; }
+    const dist = over + 8, dur = Math.min(10, Math.max(1, dist / 25));
+    td.style.textOverflow = 'clip';
+    td.style.transition = 'text-indent ' + dur + 's linear'; td.style.textIndent = -dist + 'px';
+    nrAfter(dur * 1000 + 1000, () => {                          // dừng ~1 giây ở cuối rồi trượt về đầu cùng tốc độ
+      td.style.transition = 'text-indent ' + dur + 's linear'; td.style.textIndent = '0px';
+      nrAfter(dur * 1000 + 1000, nrRound);                      // dừng ~1 giây ở đầu rồi lặp, tới khi bỏ chuột
+    });
+  }
+  function nrStart(tr) {
+    const td = tr.querySelector('td.name');
+    if (!td || MO.reduced() || !(window.matchMedia && matchMedia('(hover: hover)').matches)) return;
+    if (getComputedStyle(td).overflow !== 'hidden' || td.scrollWidth - td.clientWidth <= 1) return;   // tên vừa chỗ: không làm gì
+    NR.tr = tr; NR.td = td; NR.round = 0; nrRound();
+  }
+  MO.nameRun = { stop: nrStop };
+  document.addEventListener('mouseover', e => {
+    const tr = e.target.closest ? e.target.closest('#tb tr, #mmTb tr') : null;
+    if (tr === NR.tr && (tr || !NR.td)) return;
+    if (NR.td) nrStop();
+    if (tr) nrStart(tr);
+  });
+  document.addEventListener('mouseout', e => {
+    if (!NR.tr) return;
+    const to = e.relatedTarget;
+    if (!to || !NR.tr.contains(to)) nrStop();
+  });
 })();

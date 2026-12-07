@@ -1063,6 +1063,8 @@ td.name small.nm-alias{display:block;color:var(--muted);font-weight:400;overflow
 /* ===== chuyển động (motion.js) — mọi hiệu ứng mới nằm ở đây; "giảm chuyển động" của Windows tắt hết ===== */
 :root{--mo-ease:cubic-bezier(.2,.8,.2,1);--skel-a:rgba(148,163,184,.09);--skel-b:rgba(148,163,184,.2)}
 :root[data-theme="light"]{--skel-a:rgba(15,23,42,.05);--skel-b:rgba(15,23,42,.11)}
+/* tên máy bị cắt "…" chạy khi rê chuột (motion.js, MO.nameRun): trượt chữ dòng tên bằng text-indent, dòng phụ (small) đứng yên */
+#tb td.name small,#mmTb td.name small{text-indent:0}
 /* tab: ô sáng trượt sang tab được chọn */
 .tabs.has-ink{position:relative}
 .tab-ink{position:absolute;left:0;top:0;border-radius:10px;pointer-events:none;z-index:0;opacity:0;
@@ -1267,6 +1269,20 @@ label:has(> .cb-src){position:relative}
   #p3 th[data-s="vnd"]{width:104px}
   #p3 th[data-s="usd"]{width:104px}
   #p3 th[data-s="dathang"],#p3 th[data-s="vekh"],#p3 th[data-s="vedukienn"]{width:104px}
+}
+/* Màn ≥1800px: 2026-12-07 user chọn cân lại độ rộng Danh sách Tiến độ — cột chữ rộng hơn, tiền / ngày 112px, Trạng thái 180px,
+   Đánh giá 104px; số tiền (căn phải) cách cột ngày kế bên 16px; Tên máy vẫn là phần còn lại. 1600–1799px giữ như khối trên. */
+@media(min-width:1800px) and (min-height:640px){
+  #p3 th[data-s="noilapdat"]{width:6%}
+  #p3 th[data-s="ncc"]{width:10%}
+  #p3 th[data-s="xuatxu"]{width:7%}
+  #p3 th[data-s="phutrach"]{width:9%}
+  #p3 th[data-s="vnd"]{width:112px}
+  #p3 th[data-s="usd"]{width:112px}
+  #p3 th[data-s="vnd"],#p3 th[data-s="usd"],#tb td.money{padding-right:16px}
+  #p3 th[data-s="dathang"],#p3 th[data-s="vekh"],#p3 th[data-s="vedukienn"]{width:112px}
+  #p3 th[data-s="status"]{width:180px}
+  #p3 th[data-s="danhgia"]{width:104px}
 }
 /* Tiến độ 1100–1439px (14 cột): chữ / lề ô nhỏ hơn một chút để Tên máy còn chỗ mà không cuộn ngang (từ 1240px) */
 @media(min-width:1100px) and (max-width:1439px) and (min-height:640px){
