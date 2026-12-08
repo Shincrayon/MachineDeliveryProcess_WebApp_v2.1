@@ -405,6 +405,9 @@ body.dt-on .subtabs{display:flex}
 
 /* tiêu đề app: VIẾT HOA, font Oswald 600 (user chọn 2026-11-23); không tải được font thì dùng Arial Narrow */
 .brand .bt b,.lg-brand b{font-family:'Oswald','Arial Narrow',Arial,sans-serif;font-weight:600;text-transform:uppercase;letter-spacing:.3px;line-height:1.1}
+/* tiêu đề thẻ lớn (.card h3): font Be Vietnam Pro 600 (user chọn 2026-12-08, thay Outfit vì Outfit thiếu dấu tiếng Việt); phụ đề + nút bên phải giữ font chung */
+.card h3{font-family:'Be Vietnam Pro','Segoe UI',system-ui,sans-serif;font-weight:600}
+.card h3 small,.card h3 .sel{font-family:'Segoe UI',system-ui,-apple-system,sans-serif}
 
 /* ===== 📜 Nhật ký thao tác (audit_log.js, 2026-11-23): thanh lọc 1 hàng, danh sách cuộn trong popup, dòng gập / mở. Chỉ token sẵn có ===== */
 .al-wrap{display:flex;flex-direction:column;gap:8px;min-width:0}
