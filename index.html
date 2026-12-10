@@ -8251,6 +8251,10 @@ window.encryptExisting = async () => {
   window.__sb = sb;
 
   const { data: { session } } = await sb.auth.getSession();
+  /* 📜 nhật ký: vào lại bằng phiên còn nhớ (không qua màn đăng nhập) cũng ghi 1 dòng "Vào lại" — mỗi tab / cửa sổ mới 1 lần (cờ sessionStorage 'tdmv_ll':
+     F5 trong cùng tab không ghi thêm; nút Đăng nhập đặt cờ trước khi tải lại nên không ghi trùng). Tiền tố 'resume|' trong user_agent để 📜 phân biệt. Không chờ, lỗi bỏ qua. */
+  if(session){ let seen = '1'; try{ seen = sessionStorage.getItem('tdmv_ll'); sessionStorage.setItem('tdmv_ll', '1'); }catch(e){}
+    if(!seen){ try{ sb.rpc('log_login', { p_agent: 'resume|' + navigator.userAgent }).then(() => {}, () => {}); }catch(e){} } }
   if(!session){
     const bg = card(`<h2 class="lg-title">${tr('Sign in','Đăng nhập')}</h2><p class="lg-sub">${tr('Use the account your administrator gave you.','Dùng tài khoản được quản trị cấp.')}</p>
       <form id="lgForm" novalidate>
@@ -8292,8 +8296,9 @@ window.encryptExisting = async () => {
         lgErr.textContent = loginErrText(error);
         return;
       }
-      /* 📜 nhật ký đăng nhập (migration 26 log_login): ghi 1 lần ngay sau đăng nhập thành công — chỉ ở nút này, KHÔNG ở lần tải lại trang với phiên cũ.
+      /* 📜 nhật ký đăng nhập (migration 26 log_login): ghi 1 lần ngay sau đăng nhập thành công (vào lại bằng phiên cũ: dòng "Vào lại" ghi ngay sau getSession).
          Lỗi (chưa chạy 26) bỏ qua. Chờ tối đa 1,5 giây vì ngay sau đó trang tải lại (yêu cầu đang bay có thể bị huỷ). */
+      try{ sessionStorage.setItem('tdmv_ll', '1'); }catch(e){}   // trang tải lại ngay sau đây với phiên mới → không ghi thêm dòng "Vào lại"
       try{ await Promise.race([sb.rpc('log_login', { p_agent: navigator.userAgent }), new Promise(r => setTimeout(r, 1500))]); }catch(e){}
       /* không phải admin: mở khoá luôn bằng bản gói; không mở được thì đánh dấu để báo "chưa kích hoạt" */
       try{

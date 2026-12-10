@@ -827,7 +827,7 @@
     let q = sb().from('login_log').select('id,at,email,user_agent'); if(before) q = q.lt('at', before);
     const { data, error } = await q.order('at', { ascending: false }).order('id', { ascending: false }).limit(n);
     if(error) throw error;
-    return (data || []).map(x => ({ key: 'login:' + x.id, at: x.at, who: x.email || '', module: 'users', kind: 'login', title: tr('Signed in', 'Đăng nhập'),
+    return (data || []).map(x => ({ key: 'login:' + x.id, at: x.at, who: x.email || '', module: 'users', kind: 'login', title: /^resume\|/.test(x.user_agent || '') ? tr('Returned (saved session)', 'Vào lại (phiên còn nhớ)') : tr('Signed in', 'Đăng nhập'),
       html: `<div class="hx-ch">${esc(CR.browser(x.user_agent))}</div>` }));
   }
   /* "theo yêu cầu của <editor>": dòng audit_log (admin sửa / thêm / xoá máy) có machine_id ∈ applied_ids của 1 yêu cầu đã duyệt
