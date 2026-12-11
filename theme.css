@@ -481,3 +481,14 @@ body.dt-on .subtabs{display:flex}
 .cr-rej .nbtn2{height:34px;padding:0 12px;font-size:12.5px;flex:none}
 .cr-acts .nbtn2:disabled,.cr-rej .nbtn2:disabled{opacity:.5;cursor:not-allowed}
 @media(max-width:640px){.cr-rej{flex-direction:column;align-items:stretch}}
+/* 📣 Nhắc cập nhật (remind.js) */
+.rm-wrap{display:grid;grid-template-columns:minmax(200px,260px) minmax(0,1fr);gap:14px;margin-bottom:12px}
+.rm-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;font-size:13px}
+.rm-bar .nbtn2{height:28px;padding:0 10px;font-size:12px}
+.rm-list{display:grid;gap:4px;max-height:52vh;overflow:auto;padding-right:4px}
+.rm-list label{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;font-size:13px;cursor:pointer}
+.rm-list label span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rm-list small{color:var(--muted);font-variant-numeric:tabular-nums}
+.rm-prev{max-height:52vh;overflow:auto;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--panel2);font-size:13px;line-height:1.5}
+.rm-prev p{margin:0 0 6px}.rm-prev ul{margin:0 0 10px;padding-left:20px}
+@media(max-width:640px){.rm-wrap{grid-template-columns:1fr}.rm-list,.rm-prev{max-height:none}}

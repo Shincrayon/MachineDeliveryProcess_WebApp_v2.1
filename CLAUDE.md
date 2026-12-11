@@ -489,6 +489,13 @@ Triển khai: chạy `20261102_11_standard_name.sql` (sau 07 / 10; câu kiểm t
 6. **Thử:** đăng nhập 1 editor → ⚡ sửa ngày máy của mình → lưu được; máy của người khác → bị chặn (không có nút / báo "Không được phép ghi").
 7. **Sự cố** (người dùng bị chặn sai, không làm việc được): chạy `supabase/migrations/20261205_28b_rollback.sql` (*mong đợi:* `so_trigger = 0`) rồi báo Claude. **Khôi phục dữ liệu** (chỉ khi thật cần, ví dụ dữ liệu bị sai sau bước 3): 🩺 › "♻️ Khôi phục từ file sao lưu" → chọn file `SaoLuu_MaHoa_*.json` của bước 3 → làm theo các bước trên màn hình.
 
+## 📣 Nhắc cập nhật — Tiến độ máy về (2026-12-11, `remind.js`, window.RM)
+- Nút `#btnRm` "📣 Nhắc cập nhật" ở thanh công cụ Danh sách (cạnh 🔗 Danh mục), **chỉ admin** (như 🏷: không có ô tick quyền, không trong `PERM.REG`); `rmOpen()` thoát ngay nếu không phải admin.
+- Popup (có ô tick → chỉ đóng bằng ✕): mọi máy CHƯA có `venm_tt` trong `DATA` (đã bỏ thùng rác), gom theo `ed_phutrach` (so `DM.fold`), nhóm A→Z, "❓ Chưa giao editor" cuối; trong nhóm xếp theo ngày dự kiến về (`DM.arrivalStatus().date`). Dòng: tên · giai đoạn (`OV_LC[DM.lifecycle]`) + "DK về dd/mm/yyyy"; quá hạn → "⚠ quá hạn N ngày (DK …)". User chọn: KHÔNG ghi NCC / giá trị (tin nằm chữ rõ trên Teams).
+- Ô tick từng nhóm (`RM.off`, giữ trong phiên) + Chọn hết / Bỏ hết, xem trước `#rmPrev` đổi ngay; 📋 `RM.copy` chép `text/html` (đậm, gạch đầu dòng, link app) + `text/plain` (dự phòng `writeText` / `execCommand`). Không ghi DB, không gửi đi đâu, không 📜.
+- Bước B (sau): app tự gửi vào nhóm Teams qua Workflows ("Post to a channel when a webhook request is received") bằng Edge Function giữ link webhook (KHÔNG để link trong app — repo công khai), máy chủ kiểm admin + ghi nhật ký. Dùng lại `RM.groups` / `RM.message`.
+- Test: `e2e_remind_test.py`.
+
 ## 🕐 Đồng hồ thanh trên (2026-11-25)
 - Ô `.updated` trên thanh trên: `#updDate` = ngày hôm nay `dd/mm/yyyy`, `#updTime` = `🕐 HH:MM:SS` theo giờ máy, chạy mỗi giây bằng 1 `setInterval` duy nhất (`window.__clock`, hàm `updClockTick` trong index.html, phần CHUYỂN PHÂN HỆ). Đổi phân hệ không tạo thêm interval.
 - Giờ cập nhật dữ liệu nằm ở `title` của `.updated` ("Dữ liệu cập nhật: dd/mm/yyyy HH:MM"; Tiến độ theo `DATA_TS`, Danh mục theo `updated_at` mới nhất) — `updHeaderTs()`.

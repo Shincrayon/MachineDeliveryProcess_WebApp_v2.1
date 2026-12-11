@@ -110,6 +110,7 @@
 <script src="users_admin.js"></script>
 <script src="audit_log.js"></script>
 <script src="change_req.js"></script>
+<script src="remind.js"></script>
 <style>
 :root{color-scheme:dark;
   --bg:#0b1220; --panel:#121c31; --panel2:#17233d; --border:rgba(148,163,184,.14);
@@ -1454,6 +1455,7 @@ label:has(> .cb-src){position:relative}
       <button type="button" class="exp-open ac-open" id="btnAc" hidden onclick="acOpen()">✅ Confirm arrivals</button>
       <button type="button" class="exp-open ac-open" id="btnMc" hidden onclick="mcOpen()">🏷 Assign machine codes</button>
       <button type="button" class="exp-open cs-open" id="btnCs" hidden onclick="csOpen()">🔗 Catalog</button>
+      <button type="button" class="exp-open rm-open" id="btnRm" hidden onclick="rmOpen()">📣 Remind to update</button>
     </div>
     <div class="qu-bar" id="quBar" hidden></div>
     <div class="tablewrap">
@@ -4611,6 +4613,9 @@ if(window.__role === 'admin' && window.CS){
   const n = CS.pendingCount(); if(n) quEl('btnCs').textContent += ` · ${n}`;
   quEl('btnCs').title = n ? tr(`${n} machine(s) waiting to sync to the Catalog`,`${n} máy chờ đồng bộ sang Danh mục`) : tr('Pairing, sync and differences with the Machinery catalog','Ghép cặp, đồng bộ và lệch dữ liệu với Danh mục máy');
 }
+/* 📣 Nhắc cập nhật (remind.js) — chỉ admin, không ô tick quyền (giống 🏷) */
+if(window.__role === 'admin' && window.RM){ quEl('btnRm').hidden = false;
+  quEl('btnRm').title = tr('Make a message reminding editors to update machines not yet arrived (paste into Teams)','Soạn tin nhắc editor cập nhật các máy chưa về (dán vào nhóm Teams)'); }
 /* ---- 🏷 Cấp mã máy cho máy ĐÃ VỀ từ trước (chỉ admin; migrations/20261031_05 + 07) ----
    Máy về sau khi chạy 07: trigger tự cấp lúc nhập Ngày máy về NM TT. Máy chưa về: không có mã.
    Phải làm trong trình duyệt: sắp theo công ty → năm về → ngày về → tên, và tên máy đã mã hoá.
@@ -7550,6 +7555,7 @@ const STATIC_VI = new Map([
   ['Machine code','Mã máy'],
   ['🏷 Assign machine codes','🏷 Cấp mã máy'],
   ['🔗 Catalog','🔗 Danh mục'],
+  ['📣 Remind to update','📣 Nhắc cập nhật'],
   ['Assigned automatically on save','Tự cấp khi lưu'],
   ['All','Tất cả'],
   ['✅ Arrived','✅ Đã về'],
