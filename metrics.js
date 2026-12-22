@@ -494,6 +494,55 @@
     return o;
   };
 
+  /* ---------- 📈 Phân tích chênh lệch (đợt 2; PMBOK: variance analysis, Pareto) ----------
+     Tách ngày trễ (venm_tt − vekh) theo khâu, mốc KH lùi từ vekh: KH xuất xưởng = vekh − lanhkh − ditaukh, KH cập cảng = vekh − lanhkh.
+     chế tạo = xuatxuong − KH xuất xưởng · vận chuyển = (capcang_tt − xuatxuong) − ditaukh · lãnh máy = (venm_tt − capcang_tt) − lanhkh;
+     trong nước: vận chuyển = (venm_tt − xuatxuong) − (ditaukh + lanhkh). Thiếu ngày giữa → phần đó vào 'none'. Tổng các khâu = total. */
+  DM.STAGES = ['mfg', 'ship', 'clear', 'none'];
+  DM.stages = x => {
+    const v = iso(x.vekh), a = iso(x.venm_tt);
+    if (!v || !a) return null;
+    const total = DM.days(v, a), dt = +x.ditaukh || 0, lm = +x.lanhkh || 0, xx = iso(x.xuatxuong), cc = iso(x.capcang_tt);
+    const o = { total, mfg: 0, ship: 0, clear: 0, none: 0 };
+    if (!xx) { o.none = total; return o; }
+    o.mfg = DM.days(DM.addDays(v, -(dt + lm)), xx);
+    if (x.hinh_thuc_mua === 'domestic') o.ship = DM.days(xx, a) - dt - lm;
+    else if (cc) { o.ship = DM.days(xx, cc) - dt; o.clear = DM.days(cc, a) - lm; }
+    o.none = total - o.mfg - o.ship - o.clear;
+    return o;
+  };
+  /* pts = máy đã về có vekh ({x, s}); pareto = phần DƯƠNG từng khâu, giảm dần, cum = % luỹ kế; unsplit = máy thiếu xuất xưởng / cập cảng */
+  DM.variance = rows => {
+    const pts = rows.map(x => ({ x, s: DM.stages(x) })).filter(p => p.s);
+    const pareto = DM.STAGES.map(k => { const r = pts.filter(p => p.s[k] > 0);
+      return { k, days: r.reduce((t, p) => t + p.s[k], 0), n: r.length, rows: r.map(p => p.x) }; })
+      .filter(q => q.days > 0).sort((a, b) => b.days - a.days);
+    const all = pareto.reduce((t, q) => t + q.days, 0); let c = 0;
+    pareto.forEach(q => { c += q.days; q.cum = all ? c / all : 0; });
+    const unsplit = pts.filter(p => !iso(p.x.xuatxuong) || (p.x.hinh_thuc_mua !== 'domestic' && !iso(p.x.capcang_tt))).length;
+    return { pts, pareto, unsplit, noPlan: rows.filter(x => !iso(x.vekh)).length };
+  };
+  /* tornado theo 1 chiều: late = Σ ngày trễ, early = Σ ngày sớm (dương); noilapdat gom theo mã công ty */
+  DM.tornado = (pts, dim, top) => {
+    const by = new Map();
+    pts.forEach(p => {
+      const k = dim === 'noilapdat' ? (DM.companyCode(p.x.noilapdat) || 'KXD') : String(p.x[dim] == null ? '' : p.x[dim]).trim();
+      if (!by.has(k)) by.set(k, { k, late: 0, early: 0, n: 0, rowsLate: [], rowsEarly: [] });
+      const g = by.get(k), t = p.s.total; g.n++;
+      if (t > 0) { g.late += t; g.rowsLate.push(p.x); } else if (t < 0) { g.early -= t; g.rowsEarly.push(p.x); }
+    });
+    return [...by.values()].sort((a, b) => b.late - a.late || b.n - a.n).slice(0, top == null ? 10 : top);
+  };
+  /* phân bố ngày trễ: 13 ô (≤ −14 · ô 7 ngày · 57–60 · > 60) */
+  const HB = [-14, -7, 0, 7, 14, 21, 28, 35, 42, 49, 56, 60, Infinity];
+  const mn = v => v < 0 ? '−' + -v : String(v);
+  DM.hist = pts => {
+    const lbl = HB.map((b, i) => i === 0 ? '≤ ' + mn(b) : b === Infinity ? '> ' + HB[i - 1] : mn(HB[i - 1] + 1) + '–' + mn(b));
+    const rows = HB.map(() => []);
+    pts.forEach(p => rows[HB.findIndex(b => p.s.total <= b)].push(p.x));
+    return { lbl, n: rows.map(r => r.length), rows };
+  };
+
   /* ---------- Lịch thanh toán của 1 máy (bảng payment_schedule, đã giải mã) ----------
      Số tiền mỗi đợt: amount nếu có, không thì percent × giá trị hợp đồng (chỉ khi đợt tính bằng VND).
      Trả: tổng % đã lên lịch, tổng tiền lên lịch / đã trả / còn lại (VND), số đợt quá hạn chưa trả. */

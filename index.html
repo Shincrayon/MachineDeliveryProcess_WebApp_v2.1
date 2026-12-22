@@ -1389,7 +1389,7 @@ label:has(> .cb-src){position:relative}
 
   <!-- ============ PAGE 2: PHÂN TÍCH ============ -->
   <div class="page" id="p2">
-    <div class="an-sub" id="anSub"><span class="sel"><span class="gv-btn" data-v="mix"></span><span class="gv-btn" data-v="health"></span></span>
+    <div class="an-sub" id="anSub"><span class="sel"><span class="gv-btn" data-v="health"></span><span class="gv-btn" data-v="var"></span><span class="gv-btn" data-v="mix"></span></span>
       <span class="sel" id="hpModeBox" hidden><span class="gv-btn" id="hpModeV" data-pd="value"></span><span class="gv-btn" id="hpModeN"></span></span></div>
     <div class="kpis an-kpis" id="anKpis"></div>
     <div class="an-grid">
@@ -1412,6 +1412,18 @@ label:has(> .cb-src){position:relative}
         <div class="card hp-c" style="--accent:var(--st-warn)"><h3><span class="dot"></span><span id="hpCT"></span><small id="hpCS"></small>
           <span class="sel"><span class="gv-btn" id="hpCw12"></span><span class="gv-btn" id="hpCwAll"></span></span></h3>
           <div class="hp-ch" id="hpC"></div><div class="hp-note" id="hpRun"></div></div>
+      </div>
+    </div>
+    <!-- 📈 Phân tích chênh lệch (đợt 2, health.js drawVar) — Pareto theo khâu · phân bố ngày trễ · tornado theo nhóm -->
+    <div class="hp hv" id="anVar" hidden>
+      <div class="hv-grid">
+        <div class="card hv-p" style="--accent:var(--red)"><h3><span class="dot"></span><span id="hvPT"></span><small id="hvPS"></small></h3>
+          <div class="hp-ch" id="hvP"></div><div class="hp-note" id="hvPN"></div></div>
+        <div class="card hv-h" style="--accent:var(--st-warn)"><h3><span class="dot"></span><span id="hvHT"></span><small id="hvHS"></small></h3>
+          <div class="hp-ch" id="hvH"></div></div>
+        <div class="card hv-t" style="--accent:var(--blue)"><h3><span class="dot"></span><span id="hvTT"></span><small id="hvTS"></small></h3>
+          <div class="sel hv-dim" id="hvDim"><span class="gv-btn" data-d="ncc" data-pd="supplier"></span><span class="gv-btn" data-d="xuatxu" data-pd="origin"></span><span class="gv-btn" data-d="hinh_thuc_mua" data-pd="purchase"></span><span class="gv-btn" data-d="noilapdat"></span></div>
+          <div class="hp-ch" id="hvT"></div></div>
       </div>
     </div>
   </div>
