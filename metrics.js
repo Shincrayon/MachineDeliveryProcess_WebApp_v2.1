@@ -24,6 +24,9 @@
   /* cấu hình: APP_CONFIG.INSTALL_WAIT_DAYS (config.js) ghi đè số ngày "Đã về – chưa lắp đặt" */
   const APPC = window.APP_CONFIG || {};
   DM.CFG = { installWaitDays: +APPC.INSTALL_WAIT_DAYS > 0 ? +APPC.INSTALL_WAIT_DAYS : 30 };
+  /* ngưỡng đèn 📈 Sức khoẻ tiến độ [xanh, vàng] (spec 2026-12-22-pm-analytics); APP_CONFIG.HEALTH ghi đè từng khoá */
+  DM.CFG.health = Object.assign({ spi: [0.95, 0.85], ontime: [0.8, 0.6], late: [7, 14], risk: [0.10, 0.25], slips: [2, 5] },
+    APPC.HEALTH && typeof APPC.HEALTH === 'object' ? APPC.HEALTH : {});
 
   /* hôm nay lúc 00:00 — test có thể đặt window.DM_TODAY = 'YYYY-MM-DD' */
   DM.today = () => {
@@ -397,6 +400,98 @@
     const late = r.avgLateDays || 0;
     if (r.onTimePct < 0.5 || late > 14) return 'C';
     return r.onTimePct >= 0.8 && late <= 7 ? 'A' : 'B';
+  };
+
+  /* ---------- 📈 Sức khoẻ tiến độ (health.js; PMBOK: EVA / SPI, control chart, đèn RAG, chỉ số báo trước) ----------
+     Chỉ máy có vekh vào SPI / đường S / control chart (máy thiếu vekh đếm ở noPlan). Trọng số: mode 'v' = +vnd (trống = 0), 'n' = 1.
+     PV(t) = Σ máy vekh ≤ t · EV(t) = Σ máy venm_tt ≤ t · SPI = EV / PV. */
+  DM.rag = (v, thr, higherBetter) => v == null || !Number.isFinite(+v) ? null
+    : higherBetter ? (v >= thr[0] ? 'g' : v >= thr[1] ? 'a' : 'r') : (v <= thr[0] ? 'g' : v <= thr[1] ? 'a' : 'r');
+  const hW = mode => mode === 'v' ? (x => +x.vnd || 0) : (() => 1);
+  /* số lần lùi ngày dự kiến về NM của từng máy: new_forecast muộn hơn dòng trước của máy đó, changed_at trong `days` ngày gần nhất */
+  DM.slips = (hist, days) => {
+    const from = DM.addDays(DM.todayIso(), -(days == null ? 30 : days)), by = new Map(), out = new Map();
+    (hist || []).filter(h => h && h.milestone === 'arrived_site' && iso(h.new_forecast))
+      .forEach(h => { if (!by.has(h.machine_id)) by.set(h.machine_id, []); by.get(h.machine_id).push(h); });
+    by.forEach((a, id) => {
+      a.sort((p, q) => String(p.changed_at).localeCompare(String(q.changed_at)));
+      for (let i = 1; i < a.length; i++)
+        if (iso(a[i].new_forecast) > iso(a[i - 1].new_forecast) && iso(a[i].changed_at) >= from) out.set(id, (out.get(id) || 0) + 1);
+    });
+    return out;
+  };
+  DM.health = (rows, opt) => {
+    opt = opt || {};
+    const t = DM.todayIso(), w = hW(opt.mode), from90 = DM.addDays(t, -90);
+    const pl = rows.filter(x => iso(x.vekh));
+    const due = pl.filter(x => iso(x.vekh) <= t), got = pl.filter(x => iso(x.venm_tt) && iso(x.venm_tt) <= t);
+    const pv = due.reduce((s, x) => s + w(x), 0), ev = got.reduce((s, x) => s + w(x), 0);
+    const lateR = pl.filter(x => { const a = iso(x.venm_tt); return a && a >= from90 && a <= t && a > iso(x.vekh); });
+    const open = rows.filter(x => !iso(x.venm_tt));
+    const risky = open.filter(x => (iso(x.vedukienn) && iso(x.vekh) && iso(x.vedukienn) > iso(x.vekh)) || DM.arrivalStatus(x).status === 'overdue');
+    let slips = null;
+    if (opt.hist) { const m = DM.slips(opt.hist, 30); const r = rows.filter(x => m.has(x._id)); slips = { n: r.length, rows: r }; }
+    return {
+      spi: { v: pv ? ev / pv : null, pv, ev, sv: ev - pv, rows: due.filter(x => !iso(x.venm_tt)) },
+      ontime: DM.kpis(rows).ontime,
+      late: { n: lateR.length, avg: lateR.length ? lateR.reduce((s, x) => s + DM.days(iso(x.vekh), iso(x.venm_tt)), 0) / lateR.length : null, rows: lateR },
+      risk: { n: risky.length, den: open.length, pct: open.length ? risky.length / open.length : null, rows: risky },
+      slips, noPlan: rows.length - pl.length
+    };
+  };
+  /* đường S theo tháng 'YYYY-MM': PV / EV luỹ kế tới cuối tháng (tháng này: tới hôm nay; tháng sau: EV = null),
+     dự báo FC = EV hôm nay + máy chưa về, không quá hạn, có vedukienn trong (hôm nay, cuối tháng]; due / arr = máy KH / về trong tháng */
+  const mAdd = (m, k) => { const d = new Date(+m.slice(0, 4), +m.slice(5, 7) - 1 + k, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+  const mEnd = m => DM.addDays(mAdd(m, 1) + '-01', -1);
+  DM.scurve = (rows, opt) => {
+    opt = opt || {};
+    const t = DM.todayIso(), cur = t.slice(0, 7), w = hW(opt.mode), back = opt.back == null ? 24 : opt.back, fwd = opt.fwd == null ? 6 : opt.fwd;
+    const pl = rows.filter(x => iso(x.vekh)), open = pl.filter(x => !iso(x.venm_tt));
+    const od = open.filter(x => DM.arrivalStatus(x).status === 'overdue');
+    const out = { months: [], pv: [], ev: [], fc: [], spi: [], due: [], arr: [], overdue: od.length, noPlan: rows.length - pl.length };
+    if (!pl.length) return out;
+    const first = pl.map(x => iso(x.vekh).slice(0, 7)).sort()[0], lo = mAdd(cur, -back);
+    const sum = a => a.reduce((s, x) => s + w(x), 0);
+    const evNow = sum(pl.filter(x => iso(x.venm_tt) && iso(x.venm_tt) <= t));
+    const fcRows = open.filter(x => !od.includes(x) && iso(x.vedukienn) && iso(x.vedukienn) > t);
+    for (let m = first > lo ? first : lo, end = mAdd(cur, fwd); m <= end; m = mAdd(m, 1)) {
+      const e = mEnd(m), cut = m === cur ? t : e;
+      const pv = sum(pl.filter(x => iso(x.vekh) <= e));
+      const ev = m > cur ? null : sum(pl.filter(x => iso(x.venm_tt) && iso(x.venm_tt) <= cut));
+      const fc = m < cur ? null : m === cur ? ev : evNow + sum(fcRows.filter(x => iso(x.vedukienn) <= e));
+      out.months.push(m); out.pv.push(pv); out.ev.push(ev); out.fc.push(fc); out.spi.push(ev == null || !pv ? null : ev / pv);
+      out.due.push(pl.filter(x => iso(x.vekh).slice(0, 7) === m)); out.arr.push(pl.filter(x => iso(x.venm_tt) && iso(x.venm_tt).slice(0, 7) === m));
+    }
+    return out;
+  };
+  /* control chart ngày trễ (venm_tt − vekh) của máy đã về, xếp theo ngày về; ±3σ (σ tổng thể); opt.months = 12 → chỉ máy về trong 365 ngày.
+     runs = quy tắc 7 điểm: ≥ 7 điểm liên tiếp cùng phía trên / dưới trung bình, hoặc tăng / giảm ngặt (đoạn dài nhất, from / to = chỉ số điểm) */
+  DM.ctrl = (rows, opt) => {
+    opt = opt || {};
+    const t = DM.todayIso(), from = opt.months ? DM.addDays(t, -Math.round(opt.months * 365 / 12)) : null;
+    const pts = rows.filter(x => iso(x.vekh) && iso(x.venm_tt) && (!from || iso(x.venm_tt) >= from))
+      .map(x => ({ x, d: iso(x.venm_tt), y: DM.days(iso(x.vekh), iso(x.venm_tt)) }))
+      .sort((a, b) => a.d.localeCompare(b.d) || String(a.x.ten || '').localeCompare(String(b.x.ten || '')));
+    const n = pts.length, o = { n, few: n < 8, pts, mean: null, sd: null, ucl: null, lcl: null, out: [], runs: [] };
+    if (!n) return o;
+    const ys = pts.map(p => p.y), mean = ys.reduce((s, v) => s + v, 0) / n;
+    const sd = Math.sqrt(ys.reduce((s, v) => s + (v - mean) * (v - mean), 0) / n);
+    Object.assign(o, { mean, sd, ucl: mean + 3 * sd, lcl: mean - 3 * sd });
+    o.out = ys.map((v, i) => v > o.ucl || v < o.lcl ? i : -1).filter(i => i >= 0);
+    const scan = (kind, ok) => {          // ok(i) = điểm i nối tiếp đoạn đang xét
+      let s = 0;
+      for (let i = 1; i <= n; i++) if (i === n || !ok(i)) { if (i - s >= 7) o.runs.push({ from: s, to: i - 1, kind }); s = i; }
+    };
+    [['above', 1], ['below', -1]].forEach(([kind, k]) => {
+      let s = -1;
+      for (let i = 0; i <= n; i++) {
+        const in_ = i < n && (k > 0 ? ys[i] > mean : ys[i] < mean);
+        if (in_ && s < 0) s = i;
+        if (!in_ && s >= 0) { if (i - s >= 7) o.runs.push({ from: s, to: i - 1, kind }); s = -1; }
+      }
+    });
+    scan('up', i => ys[i] > ys[i - 1]); scan('down', i => ys[i] < ys[i - 1]);
+    return o;
   };
 
   /* ---------- Lịch thanh toán của 1 máy (bảng payment_schedule, đã giải mã) ----------

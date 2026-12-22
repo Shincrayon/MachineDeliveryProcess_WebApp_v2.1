@@ -111,6 +111,7 @@
 <script src="audit_log.js"></script>
 <script src="change_req.js"></script>
 <script src="remind.js"></script>
+<script src="health.js"></script>
 <style>
 :root{color-scheme:dark;
   --bg:#0b1220; --panel:#121c31; --panel2:#17233d; --border:rgba(148,163,184,.14);
@@ -1388,6 +1389,8 @@ label:has(> .cb-src){position:relative}
 
   <!-- ============ PAGE 2: PHÂN TÍCH ============ -->
   <div class="page" id="p2">
+    <div class="an-sub" id="anSub"><span class="sel"><span class="gv-btn" data-v="mix"></span><span class="gv-btn" data-v="health"></span></span>
+      <span class="sel" id="hpModeBox" hidden><span class="gv-btn" id="hpModeV" data-pd="value"></span><span class="gv-btn" id="hpModeN"></span></span></div>
     <div class="kpis an-kpis" id="anKpis"></div>
     <div class="an-grid">
       <div class="card" style="--accent:var(--vz-one)" data-pd="supplier"><h3><span class="dot"></span><span id="anNccT"></span><span class="sel"><span class="gv-btn on" id="anNccV" data-pd="value"></span><span class="gv-btn" id="anNccN"></span></span></h3>
@@ -1400,6 +1403,17 @@ label:has(> .cb-src){position:relative}
     <div class="card an-inst" style="--accent:var(--st-inst)"><h3><span class="dot"></span><span id="inTitle"></span><small id="inSub"></small><span class="sel"><span class="gv-btn on" id="inCoBtn"></span><span class="gv-btn" id="inSupBtn" data-pd="supplier"></span></span></h3>
       <div class="in-flow" id="inFlow"></div>
       <div class="in-tbl" id="inByCo"></div><div class="in-tbl" id="inBySup" hidden data-pd="supplier"></div></div>
+    <!-- 📈 Sức khoẻ tiến độ (health.js, window.HP) — hiện khi #p2.hp-on -->
+    <div class="hp" id="anHealth" hidden>
+      <div class="kpis an-kpis hp-kpis" id="hpKpis"></div>
+      <div class="hp-grid">
+        <div class="card hp-s" style="--accent:var(--blue)"><h3><span class="dot"></span><span id="hpST"></span><small id="hpSS"></small></h3>
+          <div class="hp-ch" id="hpS"></div><div class="hp-note" id="hpSN"></div></div>
+        <div class="card hp-c" style="--accent:var(--st-warn)"><h3><span class="dot"></span><span id="hpCT"></span><small id="hpCS"></small>
+          <span class="sel"><span class="gv-btn" id="hpCw12"></span><span class="gv-btn" id="hpCwAll"></span></span></h3>
+          <div class="hp-ch" id="hpC"></div><div class="hp-note" id="hpRun"></div></div>
+      </div>
+    </div>
   </div>
 
   <!-- ============ PAGE 4: ĐÁNH GIÁ ============ -->
@@ -2994,7 +3008,7 @@ function drawAnGeo(){
     segs: ST.map(([s,c])=>[o.rows.filter(x=>(x.status||'unknown')===s).length, c]) })), '📍');
   anSiteL.innerHTML = ST.filter(([s])=>DATA.some(x=>(x.status||'unknown')===s)).map(([s,c])=>`<span><i style="background:${c}"></i>${LBL[s]}</span>`).join('');
 }
-function drawAnalytics(){ drawAnKpis(); drawAnNcc(); drawAnGeo(); drawInstallStats(); }
+function drawAnalytics(){ drawAnKpis(); drawAnNcc(); drawAnGeo(); drawInstallStats(); if(window.HP) HP.draw(); }
 
 /* ===== ⏱ Về NM → nghiệm thu theo công ty / NCC (metrics.js: DM.installStats) — mọi máy đã về, không theo bộ lọc ===== */
 function drawInstallStats(){
@@ -3033,6 +3047,7 @@ function initP2(){
   inCoBtn.textContent = tr('By company','Theo công ty'); inSupBtn.textContent = tr('By supplier','Theo NCC');
   const inView = sup => { inBySup.hidden = !sup; inByCo.hidden = sup; inSupBtn.classList.toggle('on', sup); inCoBtn.classList.toggle('on', !sup); };
   inCoBtn.onclick = () => inView(false); inSupBtn.onclick = () => inView(true);
+  if(window.HP) HP.init();          // 📈 nút con Cơ cấu | Sức khoẻ tiến độ (health.js)
   drawAnalytics(); OV_HOOKS.push(drawAnalytics);
 }
 /* bản đồ xuất xứ + nơi lắp đặt (Leaflet) — chỉ vẽ lần đầu bấm "🗺 Xem bản đồ" vì khung phải hiện ra thì mới đo được kích thước */

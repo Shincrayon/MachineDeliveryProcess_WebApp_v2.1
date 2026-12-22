@@ -100,6 +100,14 @@ Triển khai: chạy `20261102_11_standard_name.sql` (sau 07 / 10; câu kiểm t
 - Đánh giá: bộ lọc Kỳ đánh giá nằm trên tiêu đề bảng NCC. 1 bảng NCC — hạng `DM.supplierGrade` (metrics.js): **C** = đúng hạn < 50% hoặc trễ TB > 14 ngày · **A** = đúng hạn ≥ 80% và trễ TB ≤ 7 ngày
   · còn lại **B**; mặc định kém nhất lên đầu. 1 bảng xếp hạng nhân sự — điểm = không trễ 50% · số thiết bị 30% · giá trị 20%.
 
+## 📈 Sức khoẻ tiến độ — Phân tích (đợt 1, `health.js`, window.HP)
+- Theo PMBOK 8 + Snyder (Tools & Techniques). CHỈ ĐỌC, không ghi DB. Hàng nút con `#anSub` đầu `#p2`: **Cơ cấu** (trang Phân tích cũ, giữ nguyên) | **Sức khoẻ tiến độ** (`#anHealth`); `#p2.hp-on` ẩn mọi khối cũ bằng CSS. Lựa chọn nhớ ở `sessionStorage['tdmv_an_view']`. KHÔNG đụng Danh sách (#p3) — test [5] so `#p3.innerHTML` có / không có health.js.
+- Số liệu ở metrics.js: `DM.health(rows, {mode, hist})` (5 thẻ), `DM.rag(v, thr, higherBetter)` → g/a/r/null, `DM.slips(hist, 30)`, `DM.scurve(rows, {mode})`, `DM.ctrl(rows, {months})`. Ngưỡng `DM.CFG.health` = `{ spi:[0.95,0.85], ontime:[0.8,0.6], late:[7,14], risk:[0.10,0.25], slips:[2,5] }`, ghi đè từng khoá bằng `APP_CONFIG.HEALTH`.
+- 5 thẻ RAG (`.hp-kpi[data-rag]`): SPI = EV/PV (giá trị hoặc số máy — nút Giá trị / Số máy, không có quyền xem giá trị thì chỉ Số máy) · Đúng hạn 90 ngày (`DM.kpis`) · Trễ TB 90 ngày (có máy về mà không trễ = 0) · Máy có nguy cơ trễ (chưa về: dự kiến > KH hoặc quá hạn) · Lùi ngày dự kiến 30 ngày (`milestone_forecast_history` qua `window.__sb`, test `window.HP_HIST`; đọc lỗi → "—" xám). Bấm thẻ → `showMachines`.
+- Đường S (`#hpS`): Kế hoạch / Thực tế (đậm) / Dự báo (đứt, bỏ máy quá hạn chưa xác nhận) luỹ kế + cột SPI tháng (trục phải, vạch SPI = 1); 24 tháng trước → 6 tháng tới; bấm tháng → máy KH / về trong tháng. Control chart (`#hpC`, trục category = ngày về): ngày trễ từng máy đã về, TB / UCL / LCL (±3σ tổng thể), vạch 0 / +7 / +14, điểm ngoài giới hạn đỏ, quy tắc 7 điểm (`markArea` + dòng ⚠ `#hpRun`); nút 12 tháng | Tất cả (`HP.ctrlWin`); < 8 máy → `.dm-hint`; bấm chấm → `showDetail`.
+- Vẽ lại: đổi nút con / chế độ / cửa sổ, `themechange` (qua `drawAnalytics` trong `OV_HOOKS`), đổi cỡ cửa sổ. `HP.init` gọi `HP.view(v, true)` (không vẽ) vì `drawAnalytics` vẽ ngay sau — vẽ 2 lần liền làm motion.js lỗi.
+- Đợt 2 (nguyên nhân trễ: tách giai đoạn, Pareto, tornado) và đợt 3 (rủi ro, ma trận P×I, điểm NCC có trọng số trong 🏅) chưa làm. Test: `e2e_health_test.py`. Spec / plan: repo dự phòng `docs/superpowers/specs/2026-12-22-pm-analytics-design.md`, `plans/2026-12-22-health-1.md`.
+
 ## Mỗi thẻ vừa 1 màn hình (máy tính)
 - Mọi thẻ của 2 phân hệ (Tổng quan, Phân tích, Đánh giá, Kế hoạch, Danh sách · Danh mục: Tổng quan, Danh sách, Thư viện) phải vừa 1 màn hình
   ở 1536×864 và 1920×1080: trong `@media(min-width:1100px) and (min-height:640px)` trang là flex cột, thẻ dài cuộn BÊN TRONG thẻ
