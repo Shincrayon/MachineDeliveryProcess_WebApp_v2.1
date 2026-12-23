@@ -27,6 +27,9 @@
   /* ngưỡng đèn 📈 Sức khoẻ tiến độ [xanh, vàng] (spec 2026-12-22-pm-analytics); APP_CONFIG.HEALTH ghi đè từng khoá */
   DM.CFG.health = Object.assign({ spi: [0.95, 0.85], ontime: [0.8, 0.6], late: [7, 14], risk: [0.10, 0.25], slips: [2, 5] },
     APPC.HEALTH && typeof APPC.HEALTH === 'object' ? APPC.HEALTH : {});
+  /* trọng số cột Điểm NCC 🏅 (PMBOK X4.7, đợt 3); APP_CONFIG.SUPPLIER_W ghi đè từng khoá */
+  DM.CFG.supplierW = Object.assign({ ontime: 40, late: 20, stab: 15, fcst: 15, vol: 10 },
+    APPC.SUPPLIER_W && typeof APPC.SUPPLIER_W === 'object' ? APPC.SUPPLIER_W : {});
 
   /* hôm nay lúc 00:00 — test có thể đặt window.DM_TODAY = 'YYYY-MM-DD' */
   DM.today = () => {
@@ -401,6 +404,29 @@
     if (r.onTimePct < 0.5 || late > 14) return 'C';
     return r.onTimePct >= 0.8 && late <= 7 ? 'A' : 'B';
   };
+  /* Điểm NCC 0–100 có trọng số (đợt 3) — KHÔNG đổi hạng A/B/C. sc = DM.supplierScorecard(rows), hist = milestone_forecast_history | null.
+     Mỗi phần 0..1: đúng hạn = onTimePct · trễ TB = 1 − avgLateDays / 30 · ổn định = 1 − σ(ngày trễ về NM) / 30 (≥ 2 máy)
+     · độ tin dự báo = 1 − (số lần lùi ngày TB / máy) / 3 · khối lượng = delivered / max delivered. Phần null bị bỏ, trọng số chia lại. */
+  DM.supplierScores = (sc, rows, hist) => {
+    const W = DM.CFG.supplierW, out = new Map(), slip = hist ? DM.slips(hist, 36500) : null;
+    const ok = r => r.sufficient && r.onTimePct != null, maxD = Math.max(1, ...sc.filter(ok).map(r => r.delivered));
+    const c01 = v => Math.max(0, Math.min(1, v)), by = new Map();
+    rows.forEach(x => { const k = x.ncc || ''; if (!by.has(k)) by.set(k, []); by.get(k).push(x); });
+    sc.forEach(r => {
+      if (!ok(r)) { out.set(r.name, { score: null, parts: null }); return; }
+      const R = by.get(r.name) || [];
+      const L = R.map(x => DM.milestones(x)[2]).filter(m => m.actual && m.planned).map(m => DM.days(m.planned, m.actual));
+      const mean = L.reduce((s, v) => s + v, 0) / (L.length || 1);
+      const sd = L.length >= 2 ? Math.sqrt(L.reduce((s, v) => s + (v - mean) ** 2, 0) / L.length) : null;
+      const parts = { ontime: r.onTimePct, late: c01(1 - (r.avgLateDays || 0) / 30), stab: sd == null ? null : c01(1 - sd / 30),
+        fcst: slip && R.length ? c01(1 - R.reduce((s, x) => s + (slip.get(x._id) || 0), 0) / R.length / 3) : null,
+        vol: r.delivered / maxD };
+      let num = 0, den = 0;
+      Object.keys(W).forEach(k => { if (parts[k] != null && +W[k] > 0) { num += W[k] * parts[k]; den += +W[k]; } });
+      out.set(r.name, { score: den ? Math.round(100 * num / den) : null, parts });
+    });
+    return out;
+  };
 
   /* ---------- 📈 Sức khoẻ tiến độ (health.js; PMBOK: EVA / SPI, control chart, đèn RAG, chỉ số báo trước) ----------
      Chỉ máy có vekh vào SPI / đường S / control chart (máy thiếu vekh đếm ở noPlan). Trọng số: mode 'v' = +vnd (trống = 0), 'n' = 1.
@@ -541,6 +567,51 @@
     const rows = HB.map(() => []);
     pts.forEach(p => rows[HB.findIndex(b => p.s.total <= b)].push(p.x));
     return { lbl, n: rows.map(r => r.length), rows };
+  };
+
+  /* ---------- 📈 Rủi ro phía trước (đợt 3; PMBOK: issue / risk, ma trận P×I, ngày về theo phân vị lịch sử) ----------
+     Vấn đề = máy chưa về đã dự báo trễ (vedukienn > vekh) hoặc quá hạn — đúng điều kiện "nguy cơ trễ" của DM.health.
+     Rủi ro = máy chưa về còn lại có vekh. P = 1 + floor(tỷ lệ về trễ / 20%) — của NCC (≥ 3 máy đã về, opt.bySup) hoặc toàn bộ.
+     I = 1 + floor(5 × k / n) trong các máy chưa về có vekh: mode 'v' theo giá trị, 'n' theo số ngày tới vekh (gần hơn = cao hơn).
+     P50 / P90 = max(vedukienn || vekh, hôm nay, vekh + phân vị của venm_tt − vekh) — mẫu NCC (≥ 5 máy) hoặc toàn bộ. */
+  DM.quantile = (arr, q) => {
+    const a = (arr || []).filter(Number.isFinite).slice().sort((p, r) => p - r);
+    if (!a.length) return null;
+    const h = (a.length - 1) * q, lo = Math.floor(h);
+    return lo + 1 < a.length ? a[lo] + (h - lo) * (a[lo + 1] - a[lo]) : a[lo];
+  };
+  const isIssue = x => !!(iso(x.vedukienn) && iso(x.vekh) && iso(x.vedukienn) > iso(x.vekh)) || DM.arrivalStatus(x).status === 'overdue';
+  DM.risk = (rows, opt) => {
+    opt = opt || {};
+    const t = DM.todayIso(), key = x => String(x.ncc == null ? '' : x.ncc).trim();
+    const got = rows.filter(x => iso(x.venm_tt) && iso(x.vekh)), lt = x => DM.days(iso(x.vekh), iso(x.venm_tt));
+    const by = new Map(), allD = got.map(lt);
+    got.forEach(x => { const k = key(x); if (!by.has(k)) by.set(k, []); by.get(k).push(lt(x)); });
+    const open = rows.filter(x => !iso(x.venm_tt)), pool = open.filter(x => iso(x.vekh));
+    const imp = opt.mode === 'n' ? (x => -DM.days(t, iso(x.vekh))) : (x => +x.vnd || 0), pv = pool.map(imp);
+    const est = x => {
+      const v = iso(x.vekh), s = opt.bySup && (by.get(key(x)) || []).length >= 5 ? by.get(key(x)) : allD;
+      if (!v || !s.length) return { p50: null, p90: null };
+      let f = iso(x.vedukienn) || v; if (f < t) f = t;
+      const at = q => { const d = DM.addDays(v, Math.round(DM.quantile(s, q))); return d > f ? d : f; };
+      return { p50: at(0.5), p90: at(0.9) };
+    };
+    const cells = [0, 1, 2, 3, 4].map(() => [0, 1, 2, 3, 4].map(() => []));
+    const risks = pool.filter(x => !isIssue(x)).map(x => {
+      const s = opt.bySup ? by.get(key(x)) : null, base = s && s.length >= 3 ? 'sup' : 'all', a = base === 'sup' ? s : allD;
+      const rate = a.length ? a.filter(d => d > 0).length / a.length : null;
+      const P = rate == null ? null : Math.min(5, 1 + Math.floor(rate / 0.2 + 1e-9));
+      const k = pv.filter(w => w < imp(x)).length, I = Math.min(5, Math.max(1, 1 + Math.floor(5 * k / pv.length)));
+      const score = P == null ? null : P * I, band = score == null ? null : score >= 15 ? 'r' : score >= 5 ? 'a' : 'g';
+      if (P != null) cells[P - 1][I - 1].push(x);
+      return Object.assign({ x, rate, base, P, I, score, band }, est(x));
+    });
+    const issues = open.filter(isIssue).map(x => {
+      const v = iso(x.vekh), f = iso(x.vedukienn);
+      const slip = DM.arrivalStatus(x).status === 'overdue' ? ((DM.delay(x) || {}).days || 0) : (v && f ? DM.days(v, f) : 0);
+      return Object.assign({ x, slip }, est(x));
+    });
+    return { issues, risks, cells, noPlan: open.filter(x => !iso(x.vekh) && !isIssue(x)).length, noBase: !got.length };
   };
 
   /* ---------- Lịch thanh toán của 1 máy (bảng payment_schedule, đã giải mã) ----------

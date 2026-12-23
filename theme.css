@@ -497,7 +497,7 @@ body.dt-on .subtabs{display:flex}
 .an-sub{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
 .an-sub .sel{display:flex;gap:6px}
 .an-sub [hidden]{display:none!important}
-#p2.hp-on>:not(#anSub):not(#anHealth):not(#anVar){display:none!important}
+#p2.hp-on>:not(#anSub):not(#anHealth):not(#anVar):not(#anRisk){display:none!important}
 #anHealth:not([hidden]){display:flex;flex-direction:column;gap:12px}
 .hp-kpis .kpi .lbl{display:flex;align-items:center;gap:6px}
 .hp-dot{width:9px;height:9px;border-radius:50%;background:var(--accent);flex:0 0 auto;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
@@ -533,3 +533,26 @@ body.dt-on .subtabs{display:flex}
   #p2 .hv-grid .hp-ch{flex:1 1 0;height:auto;min-height:0}
 }
 @media(max-width:1100px){.hv-grid{grid-template-columns:1fr}.hv-grid .hv-t{grid-column:auto;grid-row:auto}}
+/* Rủi ro phía trước (đợt 3): trái ma trận P×I, phải bảng Máy cần chú ý (cuộn bên trong) */
+#anRisk:not([hidden]){display:flex;flex-direction:column}
+.hr-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:12px}
+.hr-grid>.card{display:flex;flex-direction:column;min-height:0}
+.hr-tbl{max-height:520px}
+.hr-tbl table{min-width:0}
+.hr-tbl td.nm{min-width:120px}
+.hr-tbl td.hr-sup{white-space:normal;max-width:180px;text-align:left}
+.hr-tbl tbody tr{cursor:pointer}
+.hr-tbl tbody tr:hover td{background:var(--panel2)}
+.hr-chip{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:700;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent)}
+.hr-chip.r{--c:var(--red)}.hr-chip.a{--c:var(--st-warn)}.hr-chip.g{--c:var(--green)}
+@media(min-width:1100px) and (min-height:640px){
+  #p2 #anRisk:not([hidden]){flex:1 1 0;min-height:0}
+  #p2 .hr-grid{flex:1 1 0;min-height:0;gap:10px}
+  #p2 .hr-grid .hp-ch{flex:1 1 0;height:auto;min-height:0}
+  #p2 .hr-tbl{flex:1 1 0;max-height:none;min-height:0}
+}
+@media(max-width:1100px){.hr-grid{grid-template-columns:1fr}}
+/* 🏅 Đánh giá — hàng nút con (đợt 3): Hiệu suất NCC | Nhân sự phụ trách, bộ lọc Kỳ đánh giá bên phải */
+#p4>.card[hidden]{display:none!important}
+.ev-sub{flex-wrap:wrap}
+@media(min-width:1100px) and (min-height:640px){ #p4 .ev-sub{flex:0 0 auto;margin:0} }

@@ -1389,7 +1389,7 @@ label:has(> .cb-src){position:relative}
 
   <!-- ============ PAGE 2: PHÂN TÍCH ============ -->
   <div class="page" id="p2">
-    <div class="an-sub" id="anSub"><span class="sel"><span class="gv-btn" data-v="health"></span><span class="gv-btn" data-v="var"></span><span class="gv-btn" data-v="mix"></span></span>
+    <div class="an-sub" id="anSub"><span class="sel"><span class="gv-btn" data-v="health"></span><span class="gv-btn" data-v="var"></span><span class="gv-btn" data-v="risk"></span><span class="gv-btn" data-v="mix"></span></span>
       <span class="sel" id="hpModeBox" hidden><span class="gv-btn" id="hpModeV" data-pd="value"></span><span class="gv-btn" id="hpModeN"></span></span></div>
     <div class="kpis an-kpis" id="anKpis"></div>
     <div class="an-grid">
@@ -1426,15 +1426,26 @@ label:has(> .cb-src){position:relative}
           <div class="hp-ch" id="hvT"></div></div>
       </div>
     </div>
+    <!-- 📈 Rủi ro phía trước (đợt 3, health.js drawRisk) — ma trận Khả năng × Ảnh hưởng · bảng Máy cần chú ý (P50 / P90) -->
+    <div class="hp hr" id="anRisk" hidden>
+      <div class="hr-grid">
+        <div class="card hr-m" style="--accent:var(--st-warn)"><h3><span class="dot"></span><span id="hrMT"></span><small id="hrMS"></small></h3>
+          <div class="hp-ch" id="hrM"></div><div class="hp-note" id="hrMN"></div></div>
+        <div class="card hr-t" style="--accent:var(--red)"><h3><span class="dot"></span><span id="hrTT"></span><small id="hrTS"></small></h3>
+          <div class="sc-tbl hr-tbl" id="hrT"></div></div>
+      </div>
+    </div>
   </div>
 
   <!-- ============ PAGE 4: ĐÁNH GIÁ ============ -->
   <div class="page" id="p4">
-    <div class="card sc-card" style="--accent:#f0abfc" data-pd="supplier"><h3><span class="dot"></span><span id="scTitle"></span><small id="scSub"></small>
+    <!-- 🏅 hàng nút con (đợt 3): Hiệu suất NCC | Nhân sự phụ trách — bộ lọc Kỳ đánh giá dùng chung, bên phải -->
+    <div class="an-sub ev-sub" id="evSub"><span class="sel"><span class="gv-btn" data-e="sup"></span><span class="gv-btn" data-e="pic"></span></span>
       <span class="sel ev-per"><span>Evaluation period:</span>
         <select id="evMonth"><option value="">Month: All</option></select>
         <select id="evYear"><option value="">Year: All</option></select>
-        <span id="evInfo"></span></span></h3>
+        <span id="evInfo"></span></span></div>
+    <div class="card sc-card" style="--accent:#f0abfc" data-pd="supplier"><h3><span class="dot"></span><span id="scTitle"></span><small id="scSub"></small></h3>
       <div class="sc-wrap"><div class="sc-tbl" id="scTable"></div>
         <div class="sc-mx"><div class="sc-mx-h"><b id="scMxT"></b><small id="scMxS"></small></div><div id="scMx"></div></div></div>
       <div class="sc-note" id="scNote"></div></div>
@@ -3185,7 +3196,8 @@ let SC = [], scSort = null, SC_ROWS = [];
 const GR_RANK = { C:0, B:1, A:2 };
 const SC_COLS = () => [
   ['grade',       tr('Grade','Hạng'), 'c'],
-  ['name',        tr('Supplier','Nhà cung cấp'), 'l'],
+  ['score',       tr('Score (0–100)','Điểm (0–100)')],
+  ['name',       tr('Supplier','Nhà cung cấp'), 'l'],
   ['delivered',   tr('Delivered','Đã giao')],
   ['onTimePct',   tr('On-time %','Đúng hạn')],
   ['hist',        tr('Delivery history','Lịch sử giao')],
@@ -3202,11 +3214,18 @@ function drawScorecard(rows){
   SC.forEach(r => { r.rows = byN.get(r.name) || [];
     r.hist = r.rows.map(x => ({ x, m: DM.milestones(x)[2] })).filter(o => o.m.actual).sort((a, b) => String(a.m.actual).localeCompare(String(b.m.actual)))
       .map(o => ({ ten: unescH(o.x.ten), d: o.m.actual, late: o.m.planned ? DM.days(o.m.planned, o.m.actual) : null })); });
+  // Điểm 0–100 có trọng số (đợt 3, DM.supplierScores) — CHỈ THÊM CỘT, hạng A/B/C không đổi. Lịch sử dự báo đọc qua HP (health.js), chưa đọc → đọc rồi vẽ lại
+  const SCO = DM.supplierScores(SC, rows, window.HP ? (HP.hist || null) : null);
+  SC.forEach(r => { const o = SCO.get(r.name) || {}; r.score = o.score ?? null; r.parts = o.parts || null; });
+  if(window.HP && HP.hist === undefined && !drawScorecard._wait){ drawScorecard._wait = true;
+    HP.loadHist().then(() => { drawScorecard._wait = false; if(document.getElementById('p4').classList.contains('active')) drawScorecard(SC_ROWS); }); }
   const ok = SC.filter(r => r.sufficient), cnt = g => ok.filter(r => r.grade === g).length;
   scSub.textContent = SC.length ? tr(`${ok.length} of ${SC.length} suppliers rated · min. 2 deliveries · worst first`, `${ok.length} / ${SC.length} NCC được chấm · tối thiểu 2 lần giao · kém nhất xếp đầu`) : '';
   scNote.innerHTML = SC.length ? ['A','B','C'].map(g => `<span><span class="gr gr-${g}">${g}</span> × <b>${cnt(g)}</b></span>`).join('') +
     `<span>${tr('A: on time ≥ 80% and avg. lateness ≤ 7 days · C: on time < 50% or avg. lateness > 14 days · B: the rest · LT = contract signed → arrival at plant',
-                'A: đúng hạn ≥ 80% và trễ TB ≤ 7 ngày · C: đúng hạn < 50% hoặc trễ TB > 14 ngày · B: còn lại · LT = ký HĐ → về NM')}</span>` : '';
+                'A: đúng hạn ≥ 80% và trễ TB ≤ 7 ngày · C: đúng hạn < 50% hoặc trễ TB > 14 ngày · B: còn lại · LT = ký HĐ → về NM')}</span>` +
+    `<span>${tr('Score = on time 40 · avg. lateness 20 · consistency 15 · forecast reliability 15 · volume 10 (PMBOK X4.7) — grades A/B/C unchanged',
+                'Điểm = đúng hạn 40 · trễ TB 20 · ổn định 15 · độ tin dự báo 15 · khối lượng 10 (PMBOK X4.7) — hạng A/B/C không đổi')}</span>` : '';
   renderScTable();  drawScMatrix();
 }
 /* Ma trận NCC (ECharts): x = % đúng hạn, y = TB ngày trễ (0 ở trên), bong bóng = số máy đã giao, màu = hạng.
@@ -3274,14 +3293,20 @@ function renderScTable(){
       const c = o.late == null ? 'var(--st-done)' : o.late <= 0 ? 'var(--st-ok)' : o.late <= 7 ? 'var(--st-warn)' : 'var(--st-bad)';
       const t = `${o.ten} · ${tr('arrived','về')} ${dmD(o.d)} · ` + (o.late == null ? tr('no planned date','chưa có ngày KH') : o.late <= 0 ? tr('on time','đúng hạn') + (o.late < 0 ? ` (${tr('early','sớm')} ${-o.late} ${tr('d','ngày')})` : '') : `${tr('late','trễ')} ${o.late} ${tr('d','ngày')}`);
       return `<i style="background:${c}" title="${ovEsc(t)}"></i>`; }).join('')}</span>`; };
-  const row = r => `<tr><td class="c">${r.grade ? `<span class="gr gr-${r.grade}">${r.grade}</span>` : '—'}</td><td class="nm">${nm(r)}</td><td>${r.delivered}</td>` +
+  // cột Điểm (đợt 3): số + thanh nhỏ, rê chuột thấy từng phần theo trọng số; phần thiếu dữ liệu ghi rõ
+  const SCW = DM.CFG.supplierW, scCol = v => v >= 80 ? 'var(--st-ok)' : v >= 50 ? 'var(--st-warn)' : 'var(--st-bad)';
+  const SCL = tr({ ontime:'On time', late:'Avg. lateness', stab:'Consistency', fcst:'Forecast reliability', vol:'Volume' },
+                 { ontime:'Đúng hạn', late:'Trễ TB', stab:'Ổn định', fcst:'Độ tin dự báo', vol:'Khối lượng' });
+  const scTip = r => Object.keys(SCW).map(k => `${SCL[k]} ${SCW[k]}: ` + (r.parts[k] == null ? tr('no data', 'không có dữ liệu') : `${dmN(r.parts[k] * SCW[k], 1)}/${SCW[k]}`)).join(' · ');
+  const score = r => r.score == null ? '—' : `<span class="mini" title="${ovEsc(scTip(r))}"><b style="color:${scCol(r.score)}">${r.score}</b><span class="tr" style="flex-basis:34px"><i style="width:${r.score}%;background:${scCol(r.score)}"></i></span></span>`;
+  const row = r => `<tr><td class="c">${r.grade ? `<span class="gr gr-${r.grade}">${r.grade}</span>` : '—'}</td><td>${score(r)}</td><td class="nm">${nm(r)}</td><td>${r.delivered}</td>` +
     `<td>${r.onTimePct == null ? '—' : `<span class="mini"><b style="color:${pctCol(r.onTimePct)}">${dmN(r.onTimePct * 100)}%</b><small style="color:var(--muted)">${r.onTimeNum}/${r.onTimeDen}</small><span class="sc-bul" title="${tr('Bullet: red < 50% (C) · amber 50–80% · green ≥ 80% (A) · marker = 80% target','Nền: đỏ < 50% (C) · vàng 50–80% · xanh ≥ 80% (A) · vạch = mục tiêu 80%')}"><i class="z z1"></i><i class="z z2"></i><i class="z z3"></i><i class="v" style="width:${r.onTimePct*100}%"></i><i class="tg"></i></span></span>`}</td>` +
     `<td>${hist(r)}</td>` +
     `<td>${r.avgLateDays == null ? '—' : '+' + dmN(r.avgLateDays, 0)}</td><td>${lt(r)}</td><td>${r.inProgress}</td></tr>`;
-  const rowFew = r => `<tr class="insuf"><td class="c">—</td><td class="nm">${nm(r)}</td><td>${r.delivered}</td><td class="na">${tr('insufficient data', 'chưa đủ dữ liệu')}</td><td>${hist(r)}</td><td class="na" colspan="2"></td><td>${r.inProgress}</td></tr>`;
+  const rowFew = r => `<tr class="insuf"><td class="c">—</td><td>—</td><td class="nm">${nm(r)}</td><td>${r.delivered}</td><td class="na">${tr('insufficient data', 'chưa đủ dữ liệu')}</td><td>${hist(r)}</td><td class="na" colspan="2"></td><td>${r.inProgress}</td></tr>`;
   scTable.innerHTML = `<table><thead><tr>${cols.map(([k, t, c]) => `<th data-k="${k}" class="${c || ''} ${scSort && scSort.k === k ? 'on' : ''}">${t}${scSort && scSort.k === k ? (scSort.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>` +
-    (ok.length ? ok.map(row).join('') : `<tr><td colspan="8" class="na">${tr('No supplier has 2 or more deliveries in this period.', 'Chưa NCC nào có từ 2 lần giao trong kỳ này.')}</td></tr>`) +
-    (few.length ? `<tr class="sc-sep"><td colspan="8">${tr('Fewer than 2 deliveries — insufficient data', 'Dưới 2 lần giao — chưa đủ dữ liệu')} (${few.length})</td></tr>` + few.map(rowFew).join('') : '') +
+    (ok.length ? ok.map(row).join('') : `<tr><td colspan="9" class="na">${tr('No supplier has 2 or more deliveries in this period.', 'Chưa NCC nào có từ 2 lần giao trong kỳ này.')}</td></tr>`) +
+    (few.length ? `<tr class="sc-sep"><td colspan="9">${tr('Fewer than 2 deliveries — insufficient data', 'Dưới 2 lần giao — chưa đủ dữ liệu')} (${few.length})</td></tr>` + few.map(rowFew).join('') : '') +
     `</tbody></table>`;
   scTable.querySelectorAll('th').forEach(th => th.onclick = () => {
     const k = th.dataset.k; if(k === 'hist') return;
@@ -3586,7 +3611,23 @@ function initP4(){
   mpMonth(evMonth, tr('Month of arrival at plant','Tháng dự kiến về NM')); mpYear(evYear, tr('Year of arrival at plant','Năm dự kiến về NM'));
   evMonth.onchange = buildEval; evYear.onchange = buildEval;
   buildEval();
+  // hàng nút con 🏅 (đợt 3): Hiệu suất NCC | Nhân sự phụ trách — nhớ trong phiên, nút không có quyền thì ẩn
+  evSub.querySelector('[data-e=sup]').textContent = tr('Supplier performance', 'Hiệu suất NCC');
+  evSub.querySelector('[data-e=pic]').textContent = tr('People in charge', 'Nhân sự phụ trách');
+  evSub.querySelectorAll('[data-e]').forEach(b => b.onclick = () => evView(b.dataset.e));
+  let e = 'sup'; try{ e = sessionStorage.getItem('tdmv_ev_view') || 'sup'; }catch(_){}
+  evView(e);
 }
+function evView(e){
+  const ok = { sup: dS('supplier'), pic: dS('person') };
+  if(!ok[e]) e = ok.sup ? 'sup' : ok.pic ? 'pic' : 'sup';
+  try{ sessionStorage.setItem('tdmv_ev_view', e); }catch(_){}
+  evSub.querySelectorAll('[data-e]').forEach(b => { b.hidden = !ok[b.dataset.e]; b.classList.toggle('on', b.dataset.e === e); });
+  document.querySelector('#p4 .sc-card').hidden = e !== 'sup';
+  document.querySelector('#p4 .pic-card').hidden = e !== 'pic';
+  if(e === 'sup') drawScMatrix();      // ma trận ECharts phải đo lại khi thẻ hiện ra
+}
+window.evView = evView;
 
 /* ===== table + filters + pagination ===== */
 let filter='all', loc='', origin='', pic='', q='', sortKey='__prio', sortDir=1, pageNo=1, ptF='';

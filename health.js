@@ -11,7 +11,7 @@
   const SKEY = 'tdmv_an_view';
   const $ = id => document.getElementById(id);
   const HP = { mode: null, hist: undefined, ctrlWin: 12, charts: {}, v: 'health', dim: 'ncc' };
-  const VIEWS = ['health', 'var', 'mix'];
+  const VIEWS = ['health', 'var', 'risk', 'mix'];
   const RAGC = { g: 'var(--green)', a: 'var(--st-warn)', r: 'var(--red)', na: 'var(--muted)' };
   const on = () => { const p = $('p2'); return !!p && p.classList.contains('hp-on'); };
   const pct = v => v == null ? '—' : Math.round(v * 100) + '%';
@@ -37,7 +37,8 @@
     $('p2').classList.toggle('hp-on', v !== 'mix');
     $('anHealth').hidden = v !== 'health';
     $('anVar').hidden = v !== 'var';
-    $('hpModeBox').hidden = v !== 'health';
+    $('anRisk').hidden = v !== 'risk';
+    $('hpModeBox').hidden = v !== 'health' && v !== 'risk';
     $('anSub').querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
     if (v !== 'mix' && !noDraw) HP.draw();
   };
@@ -46,6 +47,7 @@
     const sub = $('anSub'); if (!sub) return;
     sub.querySelector('[data-v=health]').textContent = tr('Schedule health', 'Sức khoẻ tiến độ');
     sub.querySelector('[data-v=var]').textContent = tr('Variance analysis', 'Phân tích chênh lệch');
+    sub.querySelector('[data-v=risk]').textContent = tr('Risk outlook', 'Rủi ro phía trước');
     sub.querySelector('[data-v=mix]').textContent = tr('Breakdown (raw data)', 'Cơ cấu (dữ liệu gốc)');
     sub.querySelectorAll('[data-v]').forEach(b => b.onclick = () => HP.view(b.dataset.v));
     $('hpModeV').textContent = tr('Value', 'Giá trị'); $('hpModeN').textContent = tr('Count', 'Số máy');
@@ -241,6 +243,60 @@
         showMachines('📊 ' + gName(g.k) + ' — ' + (late ? tr('late', 'về trễ') : tr('early', 'về sớm')), late ? g.rowsLate : g.rowsEarly); });
     }
   }
+  /* ---------- Rủi ro phía trước (đợt 3): ma trận Khả năng × Ảnh hưởng + bảng Máy cần chú ý (DM.risk) ---------- */
+  function drawRisk(){
+    const A = VZ.axis(), canD = dS('dates'), canS = dS('supplier'), canV = dS('value');
+    const R = HP.lastRisk = DM.risk(canD ? DATA : [], { mode: HP.mode, bySup: canS });
+    const LP = tr('Likelihood', 'Khả năng'), LI = tr('Impact', 'Ảnh hưởng');
+    $('hrMT').textContent = tr('Risk matrix', 'Ma trận rủi ro');
+    $('hrMS').textContent = HP.mode === 'v' ? tr(' likelihood × impact (value)', ' khả năng × ảnh hưởng (giá trị)')
+      : tr(' likelihood × impact (days to planned arrival)', ' khả năng × ảnh hưởng (số ngày tới KH)');
+    $('hrTT').textContent = tr('Machines to watch', 'Máy cần chú ý');
+    $('hrTS').textContent = tr(' issues first, then risks by score · P50 / P90 = estimate from history', ' vấn đề trước, rủi ro theo điểm · P50 / P90 = ước tính theo lịch sử');
+    const noD = !canD ? tr('You do not have permission to see the progress dates', 'Bạn không có quyền xem các ngày tiến độ') : null;
+    const nt = [];
+    if (R.issues.length) nt.push(`${R.issues.length} ${tr('issues (forecast late / overdue)', 'vấn đề (đã dự báo trễ / quá hạn)')}`);
+    if (R.risks.length) nt.push(`${R.risks.length} ${tr('risks', 'rủi ro')}`);
+    if (R.noPlan) nt.push(`${R.noPlan} ${tr('machines without a planned date', 'máy thiếu ngày KH')}`);
+    nt.push(canS ? tr('likelihood = late rate of the supplier (≥ 3 arrived), otherwise of all machines', 'khả năng = tỷ lệ về trễ của NCC (≥ 3 máy đã về), không đủ thì của toàn bộ')
+      : tr('likelihood = late rate of all machines', 'khả năng = tỷ lệ về trễ của toàn bộ máy'));
+    $('hrMN').textContent = noD ? '' : nt.join(' · ');
+    // ma trận 5×5 — màu ô theo điểm P×I (≥ 15 đỏ · 5–14 cam · ≤ 4 xanh), ô không có máy mờ
+    const BC = { r: cssv('--red'), a: cssv('--st-warn'), g: cssv('--green') }, band = s => s >= 15 ? 'r' : s >= 5 ? 'a' : 'g';
+    const mHint = noD || (!R.risks.length ? tr('No machine at risk — machines not yet arrived are already issues or have no planned date', 'Không có máy rủi ro — máy chưa về đều đã là vấn đề hoặc thiếu ngày KH')
+      : R.noBase ? tr('No arrived machine yet to estimate likelihood', 'Chưa có máy đã về để ước tính khả năng') : null);
+    const mc = chartIn('r', $('hrM'), mHint);
+    if (mc) {
+      const data = [], L5 = ['1', '2', '3', '4', '5'], panel = cssv('--panel');
+      for (let p = 0; p < 5; p++) for (let i = 0; i < 5; i++) { const n = R.cells[p][i].length;
+        data.push({ value: [i, p, n], itemStyle: { color: BC[band((p + 1) * (i + 1))], opacity: n ? 0.92 : 0.2, borderColor: panel, borderWidth: 3, borderRadius: 6 } }); }
+      const ax = name => Object.assign(axBase(A), { type: 'category', data: L5, name, nameLocation: 'middle', nameGap: 24,
+        nameTextStyle: { color: A.text, fontSize: 11 }, splitLine: { show: false }, axisTick: { show: false }, axisLine: { show: false } });
+      mc.setOption({ animationDuration: 500, grid: { left: 30, right: 8, top: 6, bottom: 30, containLabel: true },   // chừa chỗ tên trục
+        tooltip: Object.assign(ecTip(), { formatter: p => { const [i, pp, n] = p.value;
+          return `${LP} <b>${pp + 1}</b> × ${LI} <b>${i + 1}</b> = <b>${(pp + 1) * (i + 1)}</b><br>${n} ${tr('machines', 'máy')}`; } }),
+        xAxis: ax(LI), yAxis: ax(LP),
+        series: [{ type: 'heatmap', data, cursor: 'pointer', label: { show: true, color: '#fff', fontSize: 15, fontWeight: 700, formatter: p => p.value[2] || '' } }] }, true);
+      mc.off('click');
+      mc.on('click', p => { const [i, pp] = p.value, r = R.cells[pp][i]; if (r.length) showMachines(`⚠ ${LP} ${pp + 1} · ${LI} ${i + 1}`, r); });
+    }
+    // bảng Máy cần chú ý: vấn đề (trễ dự kiến nhiều nhất trước) rồi rủi ro (điểm cao, P90 muộn trước)
+    const el = $('hrT');
+    const rows = R.issues.slice().sort((a, b) => b.slip - a.slip).map(o => Object.assign({ is: true }, o))
+      .concat(R.risks.slice().sort((a, b) => ((b.score ?? -1) - (a.score ?? -1)) || String(b.p90 || '').localeCompare(String(a.p90 || ''))));
+    if (noD || !rows.length) { el.innerHTML = `<div class="dm-hint">${ovEsc(noD || tr('No machine waiting to arrive', 'Không có máy nào đang chờ về'))}</div>`; return; }
+    const basis = o => `${tr('late rate', 'tỷ lệ trễ')} ${o.rate == null ? '—' : Math.round(o.rate * 100) + '%'} (${o.base === 'sup' ? tr('this supplier', 'của NCC') : tr('all machines', 'toàn bộ')})`;
+    const chip = o => o.is ? `<span class="hr-chip r" title="${ovEsc(tr('forecast late / overdue', 'đã dự báo trễ / quá hạn'))}">${tr('Issue', 'Vấn đề')} +${dmN(o.slip, 0)}</span>`
+      : o.score == null ? '—' : `<span class="hr-chip ${o.band}" title="${ovEsc(`${LP} ${o.P} × ${LI} ${o.I} · ${basis(o)}`)}">${o.P}×${o.I} = ${o.score}</span>`;
+    el.innerHTML = `<table><thead><tr><th>${tr('Machine', 'Máy')}</th>${canS ? `<th>${tr('Supplier', 'NCC')}</th>` : ''}<th>${tr('Plan', 'KH về')}</th>`
+      + `<th>${tr('Forecast', 'Dự kiến')}</th><th title="${ovEsc(tr('estimate from history', 'ước tính theo lịch sử'))}">P50</th><th title="${ovEsc(tr('estimate from history', 'ước tính theo lịch sử'))}">P90</th>`
+      + `<th>P × I</th>${canV ? `<th>${tr('Value', 'Giá trị')}</th>` : ''}</tr></thead><tbody>`
+      + rows.map(o => `<tr class="${o.is ? 'hr-is' : ''}" data-id="${ovEsc(o.x._id)}"><td class="nm">${ovEsc(unescH(o.x.ten))}</td>`
+        + (canS ? `<td class="hr-sup">${ovEsc(unescH(o.x.ncc || ''))}</td>` : '')
+        + `<td>${dmD(o.x.vekh)}</td><td>${dmD(o.x.vedukienn)}</td><td>${dmD(o.p50)}</td><td>${dmD(o.p90)}</td><td>${chip(o)}</td>`
+        + (canV ? `<td>${tyT(+o.x.vnd || 0)}</td>` : '') + `</tr>`).join('') + `</tbody></table>`;
+    el.querySelectorAll('tbody tr').forEach((row, i) => { row.onclick = () => showDetail(DATA.indexOf(rows[i].x)); });
+  }
   window.addEventListener('resize', () => { if (!on()) return; Object.values(HP.charts).forEach(c => c && !c.isDisposed() && c.resize()); });
 
   HP.draw = () => {
@@ -250,6 +306,7 @@
     $('hpModeV').hidden = !canV;
     $('hpModeV').classList.toggle('on', HP.mode === 'v'); $('hpModeN').classList.toggle('on', HP.mode === 'n');
     if (HP.v === 'var') { drawVar(); return; }
+    if (HP.v === 'risk') { drawRisk(); return; }
     const H = DM.health(DATA, { mode: HP.mode, hist: HP.hist || null });
     drawKpis(H); drawS(); drawC();
   };
