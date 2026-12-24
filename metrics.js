@@ -614,6 +614,40 @@
     return { issues, risks, cells, noPlan: open.filter(x => !iso(x.vekh) && !isIssue(x)).length, noBase: !got.length };
   };
 
+  /* ---------- 🏅 Phân công & khối lượng (đợt 4) — mỗi Người phụ trách 1 dòng, KHÔNG chấm điểm người ----------
+     Gom theo DM.fold(phutrach đã trim); trống → 1 dòng none ở cuối. Có nguy cơ = isIssue (như DM.health / DM.risk), quá hạn là 1 phần.
+     Đúng hạn = máy đã về có vekh, venm_tt ≤ vekh. Xếp: nguy cơ giảm dần → chưa về giảm dần → tên A→Z. */
+  DM.workload = rows => {
+    const by = new Map();
+    (rows || []).forEach(x => { const n = String(x.phutrach == null ? '' : x.phutrach).trim(), k = fold(n);
+      if (!by.has(k)) by.set(k, { name: n, none: !k, rows: [] }); by.get(k).rows.push(x); });
+    const L = typeof tr === 'function' ? tr('(no person in charge)', '(chưa có người phụ trách)') : '(chưa có người phụ trách)';
+    return [...by.values()].map(g => {
+      const arrived = g.rows.filter(x => iso(x.venm_tt)), open = g.rows.filter(x => !iso(x.venm_tt));
+      const den = arrived.filter(x => iso(x.vekh)), num = den.filter(x => iso(x.venm_tt) <= iso(x.vekh)).length;
+      return { name: g.none ? L : g.name, none: g.none, rows: g.rows, arrived, open,
+        onTimeNum: num, onTimeDen: den.length, onTimePct: den.length ? num / den.length : null,
+        risk: open.filter(isIssue), overdue: open.filter(x => DM.arrivalStatus(x).status === 'overdue'),
+        valOpen: open.reduce((s, x) => s + (+x.vnd || 0), 0) };
+    }).sort((a, b) => (a.none - b.none) || (b.risk.length - a.risk.length) || (b.open.length - a.open.length) || a.name.localeCompare(b.name));
+  };
+  /* ---------- 🏅 Bài học kinh nghiệm (đợt 4; PMBOK lessons learned register) ----------
+     Máy đã về trễ > opt.min (mặc định 14) ngày theo DM.stages; stage = khâu có số ngày DƯƠNG lớn nhất (hoà → thứ tự DM.STAGES, không có → none).
+     byStage theo DM.STAGES (bỏ khâu 0 ca); bySup = top 5 NCC theo số ca. */
+  DM.lessons = (rows, opt) => {
+    const min = opt && opt.min != null ? opt.min : 14;
+    const items = (rows || []).map(x => ({ x, s: DM.stages(x) })).filter(o => o.s && o.s.total > min).map(o => {
+      let k = 'none', d = 0;
+      DM.STAGES.forEach(st => { if (o.s[st] > d) { k = st; d = o.s[st]; } });
+      return { x: o.x, s: o.s, late: o.s.total, stage: k, stageDays: k === 'none' && !d ? o.s.none : d };
+    }).sort((a, b) => b.late - a.late);
+    const byStage = DM.STAGES.map(k => { const r = items.filter(i => i.stage === k).map(i => i.x); return { k, n: r.length, rows: r }; }).filter(q => q.n);
+    const sm = new Map();
+    items.forEach(i => { const k = String(i.x.ncc == null ? '' : i.x.ncc).trim(); if (!sm.has(k)) sm.set(k, []); sm.get(k).push(i.x); });
+    const bySup = [...sm].map(([name, r]) => ({ name, n: r.length, rows: r })).sort((a, b) => (b.n - a.n) || a.name.localeCompare(b.name)).slice(0, 5);
+    return { items, byStage, bySup };
+  };
+
   /* ---------- Lịch thanh toán của 1 máy (bảng payment_schedule, đã giải mã) ----------
      Số tiền mỗi đợt: amount nếu có, không thì percent × giá trị hợp đồng (chỉ khi đợt tính bằng VND).
      Trả: tổng % đã lên lịch, tổng tiền lên lịch / đã trả / còn lại (VND), số đợt quá hạn chưa trả. */

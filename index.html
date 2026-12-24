@@ -483,8 +483,17 @@ tr.late-flag:hover{animation-play-state:paused;background:rgba(248,113,113,.27)}
 .sc-hist i{width:9px;height:9px;border-radius:50%;display:inline-block}
 .sc-hist small{color:var(--muted);font-size:10.5px;margin-right:2px}
 @media(max-width:1000px){.sc-wrap{grid-template-columns:1fr}.sc-mx{border-left:0;padding-left:0;border-top:1px solid var(--border);padding-top:10px}}
-.pic-tbl tbody tr{cursor:pointer}
-.pic-tbl .pic-chip{cursor:pointer}
+.pic-tbl .wl-n{display:inline-block;min-width:26px;padding:2px 8px;border-radius:99px;text-align:center;font-weight:700;cursor:pointer;background:rgba(148,163,184,.1)}
+.pic-tbl .wl-n:hover{outline:1px solid rgba(148,163,184,.45)}
+.pic-tbl .wl-n.warn{background:rgba(248,113,113,.13);color:var(--red)}
+.pic-tbl .wl-n.zero{background:none;color:var(--muted);opacity:.6;cursor:default;font-weight:500}
+.pic-tbl tr.wl-none td.nm{color:var(--muted);font-style:italic}
+.les-sum{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin:0 0 8px;font-size:12px}
+.les-sum .les-k{cursor:pointer}
+.les-sum .les-sup{color:var(--muted)}
+.les-tbl tbody tr{cursor:pointer}
+.les-tbl td.les-gt{white-space:normal;text-align:left;min-width:220px;max-width:420px;color:var(--muted)}
+.les-tbl th:last-child{text-align:left}
 /* ===== tab Phân tích: thanh xếp hạng ===== */
 .an-kpis{grid-template-columns:repeat(5,minmax(0,1fr))}
 .an-kpis .kpi .note{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -540,6 +549,8 @@ tr.late-flag:hover{animation-play-state:paused;background:rgba(248,113,113,.27)}
   #p2 .in-tbl th{position:sticky;top:0;background:var(--panel2)}
   #p4 .sc-card{flex:1.5 1 0}
   #p4 .pic-card{flex:1 1 0}
+  #p4 .les-card{flex:1 1 0}
+  #p4 .les-sum{flex:0 0 auto}
   #p4 .sc-tbl{flex:1 1 auto;min-height:0;max-height:none}
   #p4 .sc-wrap{flex:1 1 auto;min-height:0}
   #p4 .sc-wrap .sc-tbl{height:100%}
@@ -1439,8 +1450,8 @@ label:has(> .cb-src){position:relative}
 
   <!-- ============ PAGE 4: ĐÁNH GIÁ ============ -->
   <div class="page" id="p4">
-    <!-- 🏅 hàng nút con (đợt 3): Hiệu suất NCC | Nhân sự phụ trách — bộ lọc Kỳ đánh giá dùng chung, bên phải -->
-    <div class="an-sub ev-sub" id="evSub"><span class="sel"><span class="gv-btn" data-e="sup"></span><span class="gv-btn" data-e="pic"></span></span>
+    <!-- 🏅 hàng nút con (đợt 3–4): Hiệu suất NCC | Phân công & khối lượng | Bài học kinh nghiệm — bộ lọc Kỳ đánh giá dùng chung, bên phải -->
+    <div class="an-sub ev-sub" id="evSub"><span class="sel"><span class="gv-btn" data-e="sup"></span><span class="gv-btn" data-e="pic"></span><span class="gv-btn" data-e="les"></span></span>
       <span class="sel ev-per"><span>Evaluation period:</span>
         <select id="evMonth"><option value="">Month: All</option></select>
         <select id="evYear"><option value="">Year: All</option></select>
@@ -1451,6 +1462,9 @@ label:has(> .cb-src){position:relative}
       <div class="sc-note" id="scNote"></div></div>
     <div class="card pic-card" style="--accent:#2dd4bf;margin-top:12px" data-pd="person"><h3><span class="dot"></span><span id="picTitle"></span><small id="picSub" style="font-weight:500;color:var(--muted);font-size:12px;margin-left:8px"></small></h3>
       <div class="sc-tbl pic-tbl" id="picTable"></div><div class="dm-legend" id="picNote" style="margin:8px 0 0"></div></div>
+    <div class="card les-card" style="--accent:var(--st-warn);margin-top:12px" hidden><h3><span class="dot"></span><span id="lesTitle"></span><small id="lesSub" style="font-weight:500;color:var(--muted);font-size:12px;margin-left:8px"></small>
+      <span class="sel"><button class="gv-btn" id="lesXlsx"></button></span></h3>
+      <div class="les-sum" id="lesSum"></div><div class="sc-tbl les-tbl" id="lesTable"></div></div>
   </div>
 
   <!-- ============ PAGE 5: KẾ HOẠCH (MTA · dòng tiền · lookahead 90 ngày) ============ -->
@@ -3154,42 +3168,75 @@ function buildEval(){
   // ----- bảng điểm nhà cung cấp (metrics.js: DM.supplierScorecard + DM.supplierGrade) -----
   drawScorecard(rowsAll);
 
-  // ----- xếp hạng nhân sự phụ trách: điểm = không trễ 50% · số thiết bị 30% · giá trị 20% -----
-  const W = {ontime:50, may:30, val:20};
-  picTitle.textContent = tr('Person-in-charge ranking','Xếp hạng nhân sự phụ trách');
-  picSub.textContent = tr(`score = on time ${W.ontime}% · equipment count ${W.may}% · value ${W.val}% · click a row for the machine list`,
-                          `điểm = không trễ ${W.ontime}% · số thiết bị ${W.may}% · giá trị ${W.val}% · bấm 1 dòng để xem danh sách máy`);
-  const picStats = [...new Set(rowsAll.map(x=>x.phutrach).filter(Boolean))].map(n=>{
-    const rows = rowsAll.filter(x=>x.phutrach===n);
-    const tre = rows.filter(x=>x.danhgia==='Trễ').length;
-    const pend = rows.filter(x=>x.status!=='arrived').length;
-    return {n, rows, total:rows.length, units:rows.reduce((s,x)=>s+x.sl,0),
-      vnd:sumV(rows), tre, pend, ontime:(rows.length-tre)/rows.length};
-  });
-  if(!picStats.length){ picTable.innerHTML = '<div class="dm-hint">'+tr('No data for this period — pick another month / year, or <span class="act">All</span>.','Không có dữ liệu trong kỳ này — chọn Tháng / Năm khác, hoặc <span class="act">Tất cả</span>.')+'</div>'; return; }
-  const maxT = Math.max(...picStats.map(s=>s.total)), maxV = Math.max(...picStats.map(s=>s.vnd)) || 1;
-  const scored = picStats.map(s=>{
-    const pOn = s.ontime*W.ontime, pMay = s.total/maxT*W.may, pVal = s.vnd/maxV*W.val;
-    return {...s, pOn, pMay, pVal, score: pOn+pMay+pVal};
-  }).sort((a,b)=>b.score-a.score || b.ontime-a.ontime);
-  const SEG = [['pOn','#2dd4bf',tr('On time','Không trễ'),W.ontime],['pMay','#7dd3fc',tr('Equipment count','Số thiết bị'),W.may],['pVal','#a78bfa',tr('Value','Giá trị'),W.val]];
-  const okCol = p => p >= 1 ? 'var(--st-ok)' : p >= .8 ? 'var(--sky)' : p >= .5 ? 'var(--st-warn)' : 'var(--st-bad)';
-  picTable.innerHTML = `<table><thead><tr><th class="c">#</th><th class="l">${tr('Person in charge','Người phụ trách')}</th><th>${tr('Equipment','Thiết bị')}</th><th data-pd="value">${tr('Value','Giá trị')}</th>
-      <th>${tr('On time','Không trễ')}</th><th>${tr('Late · pending','Trễ · chờ về')}</th><th>${tr('Score','Điểm')}</th></tr></thead><tbody>${scored.map((s,i)=>`
-    <tr><td class="c">${i===0?'🥇':i===1?'🥈':i===2?'🥉':i+1}</td><td class="nm">${s.n}</td>
-      <td>${s.total} ${tr('items','TB')} · ${s.units} ${tr('units','máy')}</td><td data-pd="value">${tyT(s.vnd)}</td>
-      <td><span class="mini"><b style="color:${okCol(s.ontime)}">${Math.round(s.ontime*100)}%</b><span class="tr"><i style="width:${s.ontime*100}%;background:${okCol(s.ontime)}"></i></span></span></td>
-      <td>${s.tre ? `<span class="pic-chip warn" data-kind="tre">🔴 ${s.tre}</span>` : `<span class="pic-chip good">✓ 0</span>`} <span class="pic-chip" data-kind="pend">⏳ ${s.pend}</span></td>
-      <td><span class="mini" title="${SEG.map(([k,,l])=>l+': '+s[k].toFixed(1)).join(' · ')}"><b>${s.score.toFixed(0)}</b><span class="tr" style="flex-basis:110px">${SEG.map(([k,c])=>`<i style="width:${s[k]}%;background:${c}"></i>`).join('')}</span></span></td></tr>`).join('')}</tbody></table>`;
-  picNote.innerHTML = SEG.map(([,c,l,w])=>`<span><i style="background:${c}"></i>${l} (${w}%)</span>`).join('');
-  const T = tr({all:'all machines', tre:'machines rated Late', pend:'machines not yet arrived'}, {all:'tất cả thiết bị', tre:'thiết bị đánh giá Trễ', pend:'thiết bị chưa về'});
-  const showPIC = (s, kind) => showMachines(`👤 ${s.n} — ${T[kind]}`,
-    kind==='tre' ? s.rows.filter(x=>x.danhgia==='Trễ') : kind==='pend' ? s.rows.filter(x=>x.status!=='arrived') : s.rows);
-  picTable.querySelectorAll('tbody tr').forEach((row, i)=>{
-    row.onclick = () => showPIC(scored[i], 'all');
-    row.querySelectorAll('.pic-chip[data-kind]').forEach(ch=>ch.onclick=ev=>{ ev.stopPropagation(); showPIC(scored[i], ch.dataset.kind); });
-  });
+  // ----- Phân công & khối lượng (đợt 4) + Bài học kinh nghiệm -----
+  drawWorkload(rowsAll);
+  drawLessons(rowsAll);
 }
+/* 🏅 Phân công & khối lượng (đợt 4, spec 5.4): mỗi Người phụ trách 1 dòng (DM.workload) — xem tải việc / chỗ cần hỗ trợ, KHÔNG xếp hạng người.
+   Bấm ô số → showMachines. Cột Giá trị đang theo chỉ khi dS('value'). */
+function drawWorkload(rowsAll){
+  picTitle.textContent = tr('Assignment & workload','Phân công & khối lượng');
+  picSub.textContent = tr('sorted by machines at risk — workload view, not a ranking of people · click a number for the machines',
+                          'xếp theo số máy có nguy cơ — xem tải việc, không xếp hạng người · bấm số để xem máy');
+  picNote.textContent = tr('At risk = not yet arrived, forecast late or overdue (as on Schedule health) · Overdue is part of At risk · On time = arrived machines with a plan, arrived on or before it',
+                           'Có nguy cơ = chưa về, đã dự báo trễ hoặc quá hạn (như thẻ Sức khoẻ tiến độ) · Quá hạn là một phần của Có nguy cơ · Đúng hạn = máy đã về có KH, về không muộn hơn KH');
+  const W = DM.workload(rowsAll), canV = dS('value');
+  if(!W.length){ picTable.innerHTML = '<div class="dm-hint">'+tr('No data for this period — pick another month / year, or <span class="act">All</span>.','Không có dữ liệu trong kỳ này — chọn Tháng / Năm khác, hoặc <span class="act">Tất cả</span>.')+'</div>'; return; }
+  const C = [['rows', tr('Machines','Số máy')], ['arrived', tr('Arrived','Đã về')], ['open', tr('Not yet arrived','Chưa về')],
+             ['risk', tr('At risk','Có nguy cơ')], ['overdue', tr('Overdue, unconfirmed','Quá hạn chưa xác nhận')]];
+  const okCol = p => p >= .8 ? 'var(--st-ok)' : p >= .5 ? 'var(--st-warn)' : 'var(--st-bad)';
+  const num = (r, k) => { const n = r[k].length;
+    return `<td>${n ? `<span class="wl-n${k === 'risk' || k === 'overdue' ? ' warn' : ''}" data-k="${k}">${n}</span>` : '<span class="wl-n zero">0</span>'}</td>`; };
+  const ot = r => r.onTimePct == null ? '<td>—</td>' : `<td><span class="mini" title="${r.onTimeNum} / ${r.onTimeDen}"><b style="color:${okCol(r.onTimePct)}">${Math.round(r.onTimePct*100)}%</b><span class="tr"><i style="width:${r.onTimePct*100}%;background:${okCol(r.onTimePct)}"></i></span></span></td>`;
+  picTable.innerHTML = `<table><thead><tr><th>${tr('Person in charge','Người phụ trách')}</th>${C.slice(0,3).map(c=>`<th>${c[1]}</th>`).join('')}`
+    + `<th>${tr('On time (arrived)','Đúng hạn (máy đã về)')}</th>${C.slice(3).map(c=>`<th>${c[1]}</th>`).join('')}`
+    + (canV ? `<th>${tr('Value in progress','Giá trị đang theo')}</th>` : '') + `</tr></thead><tbody>`
+    + W.map((r, i) => `<tr data-i="${i}"${r.none ? ' class="wl-none"' : ''}><td class="nm">${ovEsc(unescH(r.name))}</td>${num(r,'rows')}${num(r,'arrived')}${num(r,'open')}${ot(r)}${num(r,'risk')}${num(r,'overdue')}`
+      + (canV ? `<td>${tyT(r.valOpen)}</td>` : '') + `</tr>`).join('') + `</tbody></table>`;
+  const L = Object.fromEntries(C);
+  picTable.querySelectorAll('.wl-n[data-k]').forEach(el => el.onclick = () => {
+    const r = W[+el.closest('tr').dataset.i]; showMachines(`👤 ${unescH(r.name)} — ${L[el.dataset.k]}`, r[el.dataset.k]); });
+}
+window.drawWorkload = drawWorkload;
+/* 🏅 Bài học kinh nghiệm (đợt 4, spec 5.4; PMBOK lessons learned register): máy về trễ > 14 ngày trong kỳ (DM.lessons), CHỈ ĐỌC.
+   Cột NCC / top NCC chỉ khi dS('supplier'), Giải trình chỉ khi dS('notes') — cả bảng lẫn Excel. Excel chứa dữ liệu đã giải mã: không đưa vào git. */
+var LES = null;          // var + function: dùng được kể cả khi buildEval chạy trước dòng này (tab 🏅 khôi phục lúc khởi động)
+function LES_SN(){ return { mfg: tr('Manufacturing', 'Chế tạo'), ship: tr('Shipping', 'Vận chuyển'), clear: tr('Customs clearance', 'Lãnh máy'), none: tr('Not split', 'Không tách được') }; }
+function drawLessons(rowsAll){
+  const canS = dS('supplier'), canN = dS('notes'), SN = LES_SN();
+  lesTitle.textContent = tr('Lessons learned', 'Bài học kinh nghiệm');
+  lesSub.textContent = tr('machines that arrived > 14 days late in the period — lessons learned register (PMBOK) · read-only · click a row for details',
+                          'máy về trễ > 14 ngày trong kỳ — sổ bài học (PMBOK) · chỉ đọc · bấm 1 dòng để xem chi tiết');
+  lesXlsx.textContent = '⬇️ Excel'; lesXlsx.onclick = () => lesExport();
+  LES = DM.lessons(rowsAll);
+  lesXlsx.disabled = !LES.items.length;
+  if(!LES.items.length){ lesSum.innerHTML = '';
+    lesTable.innerHTML = '<div class="dm-hint">' + tr('No machine arrived more than 14 days late in this period.', 'Không có máy nào về trễ quá 14 ngày trong kỳ này.') + '</div>'; return; }
+  lesSum.innerHTML = LES.byStage.map(s => `<span class="pic-chip les-k" data-k="${s.k}">${SN[s.k]}: <b>${s.n}</b> ${tr('cases', 'ca')}</span>`).join('')
+    + (canS && LES.bySup.length ? `<span class="les-sup">${tr('Suppliers with most cases', 'NCC nhiều ca nhất')}: ${LES.bySup.map(s => `${ovEsc(unescH(s.name || tr('(blank)', '(trống)')))} (${s.n})`).join(' · ')}</span>` : '');
+  lesSum.querySelectorAll('.les-k').forEach(el => el.onclick = () => {
+    const s = LES.byStage.find(q => q.k === el.dataset.k); showMachines(`📘 ${SN[s.k]} — ${tr('arrived > 14 days late', 'về trễ > 14 ngày')}`, s.rows); });
+  lesTable.innerHTML = `<table><thead><tr><th>${tr('Machine', 'Máy')}</th>${canS ? `<th>${tr('Supplier', 'NCC')}</th>` : ''}`
+    + `<th>${tr('Stage with most delay', 'Khâu trễ nhiều nhất')}</th><th>${tr('Days late', 'Số ngày trễ')}</th><th>${tr('Plan', 'KH về')}</th><th>${tr('Arrived', 'Về NM')}</th>`
+    + (canN ? `<th>${tr('Delay note', 'Giải trình')}</th>` : '') + `</tr></thead><tbody>`
+    + LES.items.map(o => `<tr><td class="nm">${ovEsc(unescH(o.x.ten))}</td>${canS ? `<td>${ovEsc(unescH(o.x.ncc || ''))}</td>` : ''}`
+      + `<td>${SN[o.stage]} <small>(+${dmN(o.stageDays, 0)})</small></td><td><b class="st-bad">+${dmN(o.late, 0)}</b></td><td>${dmD(o.x.vekh)}</td><td>${dmD(o.x.venm_tt)}</td>`
+      + (canN ? `<td class="les-gt">${ovEsc(unescH(o.x.giaitrinh || '')) || '—'}</td>` : '') + `</tr>`).join('') + `</tbody></table>`;
+  lesTable.querySelectorAll('tbody tr').forEach((r, i) => r.onclick = () => showDetail(DATA.indexOf(LES.items[i].x)));
+}
+function lesExport(){
+  if(!LES || !LES.items.length || !window.XLSX) return null;
+  const canS = dS('supplier'), canN = dS('notes'), SN = LES_SN();
+  const H = [tr('Machine', 'Máy')].concat(canS ? [tr('Supplier', 'NCC')] : [], [tr('Stage with most delay', 'Khâu trễ nhiều nhất'), tr('Stage days', 'Số ngày của khâu'),
+    tr('Days late', 'Số ngày trễ'), tr('Plan', 'KH về'), tr('Arrived', 'Về NM')], canN ? [tr('Delay note', 'Giải trình')] : []);
+  const aoa = [H].concat(LES.items.map(o => [unescH(o.x.ten)].concat(canS ? [unescH(o.x.ncc || '')] : [],
+    [SN[o.stage], o.stageDays, o.late, dmD(o.x.vekh), dmD(o.x.venm_tt)], canN ? [unescH(o.x.giaitrinh || '')] : [])));
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = H.map((h, i) => ({ wch: i === 0 || (canN && i === H.length - 1) ? 40 : 18 }));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'BaiHoc');
+  const fn = `BaiHocKinhNghiem_${DM.todayIso()}.xlsx`; XLSX.writeFile(wb, fn); return fn;
+}
+window.drawLessons = drawLessons; window.lesExport = lesExport;
 /* bảng điểm NCC: 1 bảng sắp xếp được — hạng A/B/C, đúng hạn, lead time cam kết → thực tế vẽ ngay trong dòng.
    Mặc định NCC kém nhất lên đầu (C → B → A). */
 let SC = [], scSort = null, SC_ROWS = [];
@@ -3611,20 +3658,22 @@ function initP4(){
   mpMonth(evMonth, tr('Month of arrival at plant','Tháng dự kiến về NM')); mpYear(evYear, tr('Year of arrival at plant','Năm dự kiến về NM'));
   evMonth.onchange = buildEval; evYear.onchange = buildEval;
   buildEval();
-  // hàng nút con 🏅 (đợt 3): Hiệu suất NCC | Nhân sự phụ trách — nhớ trong phiên, nút không có quyền thì ẩn
+  // hàng nút con 🏅 (đợt 3–4): Hiệu suất NCC | Phân công & khối lượng | Bài học kinh nghiệm — nhớ trong phiên, nút không có quyền thì ẩn
   evSub.querySelector('[data-e=sup]').textContent = tr('Supplier performance', 'Hiệu suất NCC');
-  evSub.querySelector('[data-e=pic]').textContent = tr('People in charge', 'Nhân sự phụ trách');
+  evSub.querySelector('[data-e=pic]').textContent = tr('Assignment & workload', 'Phân công & khối lượng');
+  evSub.querySelector('[data-e=les]').textContent = tr('Lessons learned', 'Bài học kinh nghiệm');
   evSub.querySelectorAll('[data-e]').forEach(b => b.onclick = () => evView(b.dataset.e));
   let e = 'sup'; try{ e = sessionStorage.getItem('tdmv_ev_view') || 'sup'; }catch(_){}
   evView(e);
 }
 function evView(e){
-  const ok = { sup: dS('supplier'), pic: dS('person') };
-  if(!ok[e]) e = ok.sup ? 'sup' : ok.pic ? 'pic' : 'sup';
+  const ok = { sup: dS('supplier'), pic: dS('person'), les: dS('dates') };
+  if(!ok[e]) e = ok.sup ? 'sup' : ok.pic ? 'pic' : ok.les ? 'les' : 'sup';
   try{ sessionStorage.setItem('tdmv_ev_view', e); }catch(_){}
   evSub.querySelectorAll('[data-e]').forEach(b => { b.hidden = !ok[b.dataset.e]; b.classList.toggle('on', b.dataset.e === e); });
   document.querySelector('#p4 .sc-card').hidden = e !== 'sup';
   document.querySelector('#p4 .pic-card').hidden = e !== 'pic';
+  const lc = document.querySelector('#p4 .les-card'); if(lc) lc.hidden = e !== 'les';
   if(e === 'sup') drawScMatrix();      // ma trận ECharts phải đo lại khi thẻ hiện ra
 }
 window.evView = evView;
