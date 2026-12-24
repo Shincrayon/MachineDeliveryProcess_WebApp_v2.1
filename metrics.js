@@ -767,5 +767,41 @@
       .sort((a, b) => a.days - b.days);
   };
 
+  /* ---------- 📅 Việc cần cập nhật (plan-todo, 2026-12-23) ----------
+     now (mọi lúc): overdue = chưa về, quá ngày dự kiến (date = vedukienn) · accept = installStatus.lateAccept (date = nghiemthu_kh)
+       · install = waitInstall (date = venm_tt). Một máy 1 dòng, ưu tiên accept > install. Xếp days tăng dần (quá lâu nhất trước).
+     soon (máy không có trong now; date trong [hôm nay, hôm nay + opt.days], mặc định 14) — mốc sớm nhất của máy:
+       ship = chưa về, xuất xưởng ≥ hôm nay · port = chưa về, không trong nước, đã xuất xưởng, chưa cập cảng,
+       date = xuất xưởng + TG đi tàu TT (trống / 0 → KH) · site = chưa về, vedukienn ≥ hôm nay
+       · accept = đã về, chưa nghiệm thu, nghiemthu_kh ≥ hôm nay. Hoà ngày → thứ tự ship, port, site, accept. days = date − hôm nay. */
+  DM.todo = (rows, opt) => {
+    const t = DM.todayIso(), n = (opt && opt.days) || 14, end = DM.addDays(t, n);
+    const now = [], soon = [];
+    (rows || []).forEach(x => {
+      const ve = iso(x.venm_tt), I = DM.installStatus(x);
+      let it = null;
+      if (I.lateAccept) it = { kind: 'accept', date: iso(x.nghiemthu_kh) };
+      else if (I.waitInstall) it = { kind: 'install', date: ve };
+      else if (!ve && DM.arrivalStatus(x).status === 'overdue') it = { kind: 'overdue', date: iso(x.vedukienn) };
+      if (it) { now.push(Object.assign({ x, days: DM.days(t, it.date) }, it)); return; }
+      const c = [];
+      if (!ve) {
+        const xx = iso(x.xuatxuong), dk = iso(x.vedukienn);
+        if (xx && xx >= t) c.push({ kind: 'ship', date: xx });
+        if (xx && xx < t && !DM.isDomestic(x) && !iso(x.capcang_tt)) c.push({ kind: 'port', date: DM.addDays(xx, +x.ditautt || +x.ditaukh || 0) });
+        if (dk && dk >= t) c.push({ kind: 'site', date: dk });
+      } else if (!iso(x.nghiemthu_tt) && iso(x.nghiemthu_kh) && iso(x.nghiemthu_kh) >= t) c.push({ kind: 'accept', date: iso(x.nghiemthu_kh) });
+      const ok = c.filter(o => o.date >= t && o.date <= end);
+      if (!ok.length) return;
+      const best = ok.reduce((a, o) => o.date < a.date ? o : a);
+      soon.push(Object.assign({ x, days: DM.days(t, best.date) }, best));
+    });
+    now.sort((a, b) => a.days - b.days);
+    soon.sort((a, b) => a.date.localeCompare(b.date));
+    return { now, soon };
+  };
+  /* ngày trong ± years năm quanh hôm nay (lọc ngày bất thường ở biểu đồ MTA) */
+  DM.inYears = (d, years) => { const s = iso(d); return !!s && Math.abs(DM.days(DM.todayIso(), s)) <= (years || 3) * 366; };
+
   window.DM = DM;
 })();

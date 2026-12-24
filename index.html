@@ -580,6 +580,37 @@ tr.late-flag:hover{animation-play-state:paused;background:rgba(248,113,113,.27)}
 #p5 .card{position:relative;min-width:0}
 #p5 .card h3 small{font-weight:500;color:var(--muted);font-size:12px;margin-left:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pl-look{grid-column:2;grid-row:1 / 3}
+/* hàng nút con (plan-todo): todo = Việc cần cập nhật + 90 ngày tới · more = Xu hướng mốc + Dòng tiền */
+#p5.pl-v-todo .pl-mta,#p5.pl-v-todo .pl-cash,#p5.pl-v-more .pl-todo,#p5.pl-v-more .pl-look{display:none!important}
+.pl-todo{grid-column:1;grid-row:1 / 3}
+#p5.pl-v-more .pl-mta{grid-column:1;grid-row:1 / 3}
+#p5.pl-v-more .pl-cash{grid-column:2;grid-row:1 / 3}
+#p5 .pl-cash h3{flex-wrap:wrap}
+#p5 .pl-cash h3 small{white-space:normal;overflow:visible;flex:1 1 140px}
+#p5 .pl-cash h3 small:empty{display:none}
+.pl-todo h3 .sel[hidden]{display:none}
+#plMine:not([hidden]) + #plDays{margin-left:8px}
+.pl-tg{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:12px 0 4px}
+.pl-tg:first-child{margin-top:0}
+.pl-tg.now{color:var(--st-over)}
+.pl-td{display:grid;grid-template-columns:minmax(0,1fr) auto 84px 92px 30px;gap:8px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--border);font-size:12.5px}
+.pl-td.now{box-shadow:inset 3px 0 0 var(--st-over)}
+.pl-td .nm{font-weight:700;color:var(--strong);cursor:pointer;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-td .nm small{display:block;color:var(--muted);font-weight:400;font-size:11px;overflow:hidden;text-overflow:ellipsis}
+.pl-td .nm:hover{text-decoration:underline}
+.pl-k{--k:var(--muted);font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap;color:var(--k);
+  background:color-mix(in srgb,var(--k) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--k) 40%,transparent)}
+.pl-k[data-g=now]{--k:var(--st-over)}
+.pl-k[data-k=ship],.pl-k[data-k=port]{--k:var(--lci-shipping)}
+.pl-k[data-k=site]{--k:var(--lci-arrived)}
+.pl-k[data-g=soon][data-k=accept]{--k:var(--lci-in_operation)}
+.pl-td .dt{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pl-td .dd{font-weight:800;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.pl-td .dd.od{color:var(--st-over)}
+.pl-td .qu-go{background:transparent;border:1px solid var(--border);border-radius:7px;padding:2px 0;cursor:pointer;color:var(--txt);font-size:12px;width:28px}
+.pl-td .qu-go:hover{border-color:var(--focus)}
+.pl-none{font-size:12px;color:var(--muted);padding:4px 8px}
+@media(max-width:640px){.pl-td{grid-template-columns:minmax(0,1fr) auto 30px}.pl-td .dt{display:none}.pl-td .dd{grid-column:2}}
 /* lịch nhiệt 90 ngày: cột = tuần, hàng = thứ; màu xanh dương đậm = nhiều máy về; viền đỏ = có máy chưa sẵn sàng còn ≤ 14 ngày */
 .pl-cal{flex:0 0 auto;display:grid;gap:3px;margin:2px 0 10px;font-size:10.5px;color:var(--muted)}
 .pl-cal .mh{grid-row:1;white-space:nowrap;overflow:visible;font-weight:700;color:var(--txt)}
@@ -632,7 +663,7 @@ button.pl-chip{cursor:pointer}
 .pl-rd-grid{display:grid;grid-template-columns:1.3fr 1fr 1fr 1.3fr 1.6fr;gap:6px 8px;align-items:center;font-size:12.5px}
 .pl-rd-grid .h{font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase}
 .pl-rd-grid input,.pl-rd-grid select{padding:6px 8px;border-radius:8px;border:1px solid var(--border);background:var(--field);color:var(--txt);min-width:0;width:100%}
-@media(max-width:1100px){#p5 .pl-grid{grid-template-columns:1fr}.pl-look{grid-column:auto;grid-row:auto}}
+@media(max-width:1100px){#p5 .pl-grid{grid-template-columns:1fr}.pl-look,.pl-todo,#p5.pl-v-more .pl-mta,#p5.pl-v-more .pl-cash{grid-column:auto;grid-row:auto}}
 @media(max-width:640px){.pl-rd-grid{grid-template-columns:1fr 1fr}.pl-rd-grid .h{display:none}.pl-rd-grid .it{grid-column:1/-1;font-weight:700;margin-top:6px}}
 /* máy tính: cả tab trong 1 màn hình, danh sách dài cuộn trong thẻ */
 @media(min-width:1100px) and (min-height:640px){
@@ -643,6 +674,9 @@ button.pl-chip{cursor:pointer}
   #plMta,#plCash{flex:1 1 auto;min-height:120px;height:auto}
   .pl-due{flex:0 1 auto;max-height:34%;overflow:auto}
   .pl-look .pl-list{flex:1 1 auto;min-height:0;overflow:auto}
+  #p5 .pl-sub{flex:0 0 auto;margin:0 0 10px}
+  #p5 .pl-cash h3{white-space:normal}
+  .pl-todo .pl-tl{flex:1 1 auto;min-height:0;overflow:auto}
 }
 .pay-tbl{overflow:auto;max-height:42vh;margin-top:4px}
 .pay-tbl table{width:100%;min-width:720px;border-collapse:collapse;font-size:12.5px}
@@ -1468,8 +1502,13 @@ label:has(> .cb-src){position:relative}
   </div>
 
   <!-- ============ PAGE 5: KẾ HOẠCH (MTA · dòng tiền · lookahead 90 ngày) ============ -->
-  <div class="page" id="p5">
+  <div class="page pl-v-todo" id="p5">
+    <div class="an-sub pl-sub" id="plSub"><span class="sel"><span class="gv-btn on" data-p="todo"></span><span class="gv-btn" data-p="more"></span></span></div>
     <div class="pl-grid">
+      <div class="card pl-todo" style="--accent:var(--st-over)"><h3><span class="dot"></span><span id="plTodoT"></span><small id="plTodoS"></small>
+        <span class="sel" id="plMine" hidden><span class="gv-btn" data-m="mine"></span><span class="gv-btn" data-m="all"></span></span>
+        <span class="sel" id="plDays"><span class="gv-btn" data-d="7"></span><span class="gv-btn on" data-d="14"></span><span class="gv-btn" data-d="30"></span></span></h3>
+        <div class="pl-tl" id="plTodo"></div></div>
       <div class="card pl-mta" style="--accent:var(--blue)"><h3><span class="dot"></span><span id="plMtaT"></span><small id="plMtaS"></small><span class="sel"><button class="gv-btn" id="plPickBtn"></button></span></h3>
         <div class="pl-pick" id="plPick" hidden></div>
         <div id="plMta"></div><div class="dm-hint" id="plMtaE" hidden></div><div class="pl-note" id="plMtaN"></div></div>
@@ -3363,7 +3402,7 @@ function renderScTable(){
 }
 
 /* ===== tab 📅 Kế hoạch: MTA · dòng tiền 12 tháng · lookahead 90 ngày (số liệu: metrics.js) ===== */
-const PL = { hist:[], pays:[], ready:[], rates:{}, err:{}, sel:null, ec:{}, cmode:'m' };
+const PL = { hist:[], pays:[], ready:[], rates:{}, err:{}, sel:null, ec:{}, cmode:'m', mine:null, loaded:false };
 const READY_L = () => tr({ foundation:'🧱 Foundation', power_supply:'⚡ Power', lifting:'🏗 Lifting', installer:'👷 Installer', utilities:'💧 Air / water' },
                          { foundation:'🧱 Móng máy', power_supply:'⚡ Nguồn điện', lifting:'🏗 Cẩu / nâng hạ', installer:'👷 Đội lắp đặt', utilities:'💧 Khí / nước' });
 const READY_S = () => tr({ todo:'To do', in_progress:'In progress', done:'Done', na:'Not needed' }, { todo:'Chưa làm', in_progress:'Đang làm', done:'Xong', na:'Không cần' });
@@ -3400,7 +3439,13 @@ function plDrawMta(){
   if(PL.sel == null) PL.sel = plDefaultSel();
   plPickBtn.textContent = tr('Machines ', 'Chọn máy ') + PL.sel.length + '/8 ▾';
   const M = DM.mta(PL.hist, PL.sel, { maxWeeks: 52 });
-  plMtaS.textContent = M.weeks.length ? tr(`weekly · ${M.weeks.length} weeks`, `theo tuần · ${M.weeks.length} tuần`) : '';
+  // ngày dự kiến lệch quá ±3 năm quanh hôm nay (gõ nhầm năm…) không vẽ, không kéo giãn trục dọc — chỉ ghi số máy (plan-todo)
+  const odd = M.series.filter(se => se.values.some(v => v && !DM.inYears(v))).map(se => se.id);
+  M.series.forEach(se => { se.values = se.values.map(v => v && DM.inYears(v) ? v : null); });
+  M.series = M.series.filter(se => se.values.some(Boolean));
+  plMtaS.textContent = M.weeks.length ? tr(`weekly · ${M.weeks.length} weeks`, `theo tuần · ${M.weeks.length} tuần`) +
+    (odd.length ? tr(` · ${odd.length} machine(s) with unusual dates`, ` · ${odd.length} máy có ngày bất thường`) : '') : '';
+  plMtaS.title = odd.length ? tr('Dates more than 3 years from today are not drawn: ', 'Ngày cách hôm nay quá 3 năm không được vẽ: ') + odd.map(plName).join(', ') : '';
   plMtaE.hidden = !!M.series.length; plMta.style.display = M.series.length ? '' : 'none';
   if(!M.series.length){ if(PL.ec.mta) PL.ec.mta.clear();
     plMtaE.textContent = tr('Pick 1–8 machines with forecast history (button at top right).', 'Chọn 1–8 máy có lịch sử ngày dự kiến (nút góc trên bên phải).'); return; }
@@ -3567,6 +3612,58 @@ function plDrawLook(){
   });
   plLook.querySelectorAll('button[data-ed]').forEach(b => b.onclick = () => plEditReady(b.dataset.ed));
 }
+/* 📝 Việc cần cập nhật (plan-todo, CHỈ ĐỌC — ghi qua ⚡ quickEdit có sẵn): DM.todo (metrics.js)
+   Cần xác nhận ngay (mọi lúc) + Sắp tới trong 7 / 14 / 30 ngày; người không phải admin mặc định "Của tôi" (dOwn). */
+const PL_KIND = (k, now) => now ? tr({ overdue:'Overdue arrival', accept:'Late acceptance', install:'Waiting install' }, { overdue:'Quá hạn về NM', accept:'Quá hạn nghiệm thu', install:'Chờ lắp đặt' })[k]
+  : tr({ ship:'Ex-works', port:'Port arrival', site:'At site', accept:'Acceptance' }, { ship:'Xuất xưởng', port:'Cập cảng', site:'Về NM', accept:'Nghiệm thu' })[k];
+function plDaysN(){ let n = 14; try{ n = +sessionStorage.getItem('tdmv_pl_days') || 14; }catch(_){} return [7, 14, 30].includes(n) ? n : 14; }
+function plDrawTodo(){
+  plTodoT.textContent = tr('📝 To update', '📝 Việc cần cập nhật');
+  plTodoS.textContent = tr('click ⚡ to update · click a name for details', 'bấm ⚡ để cập nhật · bấm tên xem chi tiết');
+  const adm = PERM.isAdmin(), n = plDaysN();
+  if(PL.mine == null) PL.mine = !adm;
+  const mine = !adm && PL.mine;
+  plMine.hidden = adm;
+  plMine.querySelector('[data-m=mine]').textContent = tr('Mine', 'Của tôi'); plMine.querySelector('[data-m=all]').textContent = tr('All', 'Tất cả');
+  plMine.querySelectorAll('[data-m]').forEach(b => { b.classList.toggle('on', (b.dataset.m === 'mine') === mine);
+    b.onclick = () => { PL.mine = b.dataset.m === 'mine'; plDrawTodo(); }; });
+  document.querySelectorAll('#plDays [data-d]').forEach(b => { b.textContent = tr(b.dataset.d + ' days', b.dataset.d + ' ngày');
+    b.classList.toggle('on', +b.dataset.d === n);
+    b.onclick = () => { try{ sessionStorage.setItem('tdmv_pl_days', b.dataset.d); }catch(_){} plDrawTodo(); }; });
+  if(!dS('dates')){ plTodo.innerHTML = `<div class="dm-hint">📭 ${tr('You do not have permission to view dates — ask an admin.', 'Bạn chưa có quyền xem ngày — nhờ admin cấp quyền.')}</div>`; return; }
+  const o = DM.todo(mine ? DATA.filter(dOwn) : DATA, { days: n });
+  if(!o.now.length && !o.soon.length){
+    plTodo.innerHTML = `<div class="dm-empty">✅ ${tr(`No machine needs updating in the next ${n} days.`, `Không có máy nào cần cập nhật trong ${n} ngày tới.`)}` +
+      (mine ? ' ' + tr('Showing your machines only — click All to see everyone\'s.', 'Đang xem máy của bạn — bấm Tất cả để xem máy của mọi người.') : '') + '</div>';
+    return; }
+  const qw = dW('quick');
+  const row = (it, now) => { const x = it.x, i = DATA.indexOf(x), d = it.days;
+    const left = d === 0 ? tr('today', 'hôm nay') : d < 0 ? tr(`${-d} d late`, `quá ${-d} ngày`) : tr(`in ${d} d`, `còn ${d} ngày`);
+    const sub = [DM.companyCode(x.noilapdat) || ovEsc(unescH(x.noilapdat || '')), dS('person') ? ovEsc(unescH(x.phutrach || '')) || '—' : ''].filter(Boolean).join(' · ');
+    return `<div class="pl-td${now ? ' now' : ''}" data-id="${x._id}"><span class="nm" title="${ovEsc(unescH(x.ten))}" onclick="showDetail(${i})">${ovEsc(unescH(x.ten))}<small>${sub}</small></span>` +
+      `<span class="pl-k" data-k="${it.kind}" data-g="${now ? 'now' : 'soon'}">${PL_KIND(it.kind, now)}</span><span class="dt">${dmD(it.date)}</span>` +
+      `<span class="dd${d < 0 ? ' od' : ''}">${left}</span>` +
+      (qw && dOwn(x) ? `<button type="button" class="qu-go" title="${tr('⚡ Quick update', '⚡ Cập nhật nhanh')}" onclick="quickEdit(${i})">⚡</button>` : '<span></span>') + '</div>'; };
+  plTodo.innerHTML = `<div class="pl-tg now">⚠ ${tr('Confirm now', 'Cần xác nhận ngay')} · ${o.now.length}</div>` +
+    (o.now.length ? o.now.map(it => row(it, true)).join('') : `<div class="pl-none">${tr('Nothing overdue.', 'Không có máy quá hạn.')}</div>`) +
+    `<div class="pl-tg">${tr(`Coming up in ${n} days`, `Sắp tới trong ${n} ngày`)} · ${o.soon.length}</div>` +
+    (o.soon.length ? o.soon.map(it => row(it, false)).join('') : `<div class="pl-none">${tr('No milestone in this range.', 'Không có mốc nào trong khoảng này.')}</div>`);
+}
+/* nút con: todo | more (more ẩn khi không có quyền xem value lẫn dates) */
+function plView(v){
+  const okMore = dS('value') || dS('dates');
+  if(v !== 'more' || !okMore) v = 'todo';
+  try{ sessionStorage.setItem('tdmv_pl_view', v); }catch(_){}
+  plSub.querySelector('[data-p=todo]').textContent = tr('To update', 'Việc cần cập nhật');
+  plSub.querySelector('[data-p=more]').textContent = tr('Cash flow & milestone trend', 'Dòng tiền & xu hướng mốc');
+  plSub.querySelectorAll('[data-p]').forEach(b => { b.classList.toggle('on', b.dataset.p === v); b.onclick = () => plView(b.dataset.p); });
+  plSub.querySelector('[data-p=more]').hidden = !okMore;
+  p5.classList.toggle('pl-v-todo', v === 'todo'); p5.classList.toggle('pl-v-more', v === 'more');
+  if(v === 'more') requestAnimationFrame(() => Object.values(PL.ec).forEach(c => c.resize()));    // biểu đồ vẽ lúc ẩn phải đo lại
+}
+/* vẽ lại sau khi lưu (quAfterSave): danh sách việc + 90 ngày, chỉ khi tab đã mở lần nào */
+function plRefresh(){ if(!inited.p5 || !PL.loaded) return; try{ plDrawTodo(); plDrawLook(); }catch(e){} }
+window.plView = plView; window.plDrawTodo = plDrawTodo; window.plRefresh = plRefresh;
 /* lịch nhiệt 90 ngày (CHỈ HIỂN THỊ — cùng danh sách DM.lookahead): mỗi ô 1 ngày, số máy dự kiến về NM;
    1 tông xanh dương (VZ.seq) càng nổi càng nhiều máy; viền đỏ = ngày có máy chưa sẵn sàng, còn ≤ 14 ngày (o.red). Bấm ô → cuộn tới máy. */
 function plDrawCal(L){
@@ -3638,13 +3735,17 @@ function plEditReady(mid){
 }
 async function initP5(){
   if(!window.echarts){ plMtaE.hidden = false; plMtaE.textContent = tr('Chart library failed to load.', 'Không tải được thư viện biểu đồ.'); }
+  let v = 'todo'; try{ v = sessionStorage.getItem('tdmv_pl_view') || 'todo'; }catch(_){}
+  plView(v);
+  plDrawTodo();                          // danh sách việc chỉ cần DATA — vẽ ngay, không chờ đọc bảng
   [plMtaT, plCashT, plLookT].forEach(e => e.textContent = tr('Loading…', 'Đang tải…'));
   const plCards = document.querySelectorAll('#p5 .pl-mta, #p5 .pl-cash, #p5 .pl-look');
   plCards.forEach(c => c.classList.add('mo-load'));       // khung chờ lấp lánh tới khi có dữ liệu
   try{ await plLoad(); } finally{ plCards.forEach(c => c.classList.remove('mo-load')); }
+  PL.loaded = true;
   plPickBtn.onclick = e => { e.stopPropagation(); plPick.hidden = !plPick.hidden; if(!plPick.hidden) plPicker(); };
   document.addEventListener('click', e => { if(!plPick.hidden && !plPick.contains(e.target)) plPick.hidden = true; });
-  const all = () => { if(window.echarts){ plDrawMta(); plDrawCash(); } plDrawLook(); };
+  const all = () => { if(window.echarts){ plDrawMta(); plDrawCash(); } plDrawTodo(); plDrawLook(); };
   all();
   new MutationObserver(() => { if(window.echarts){ plDrawMta(); plDrawCash(); } }).observe(document.documentElement, { attributes:true, attributeFilter:['data-theme'] });
   let ro = 0;
@@ -4412,6 +4513,7 @@ function quAfterSave(){
   render();
   try{ OV_HOOKS.forEach(f=>f()); }catch(e){}
   mcBadge();                                      // số ⚠ trên 🏷 theo dữ liệu vừa lưu (xoá / nhập ngày về)
+  plRefresh();                                    // 📅 Việc cần cập nhật: máy vừa lưu rời danh sách nếu hết việc
   setTimeout(()=>{ window.__selfWriting = false; }, 1500);
 }
 function quToast(msg){
